@@ -56,7 +56,7 @@ Stop the app and open a separate terminal for local tests. For integration tests
 | --- | --- |
 | Setup | Checked all six local hashes. Found 120 restaurants, 3,000 dishes and 40 sample intents. |
 | M1â€“M5 | Browser profiles, private carts, MCP checkout and the order stream verified locally. Hosted catalog reads verified with TLS. Real mailbox flow pending. |
-| M6 | Evaluation protocol drafted. No measured task success, constraint violations, average tool calls, latency or inference cost yet. |
+| M6 | Local scoring and a redacted [40-case report](artifacts/local-verified.json) are available. Live model evaluation pending. |
 | Demo | Deployment and external client verification pending. |
 | Extensions | Two-minute edits and order updates over Server-Sent Events tested locally. |
 
@@ -107,3 +107,25 @@ The assistant installed the CLI and plugin, linked the project, generated and ch
 The app records placements, edits, cancellations and simulated milestones in the same transactions as the corresponding changes. Open Orders in two tabs under the same account. Cancel an eligible order in one tab and watch the other tab update. The [delivery design](ARCHITECTURE.md#order-event-delivery) explains database notifications, deadlines and replay.
 
 The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 99 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.
+
+## Replay results
+
+The [verified local run](artifacts/local-verified.json) used the pinned dataset, one new identity per case, real MCP calls through Uvicorn and a disposable PostgreSQL database. The deterministic local planner handled the requests. These are automated rubric results, independent of third-party model performance. The 40 profiles cover 13 distinct phrasings. The runner's scripted customer selects a recommendation and explicitly approves an eligible quote when the request calls for checkout. The planner only receives user text.
+
+| Measurement | Local planner |
+| --- | ---: |
+| Automated task checks | 40/40 |
+| Cases with a recorded rule violation | 0 |
+| Average tool calls per case | 1.225 |
+| End-to-end mean and p95, including process startup | 1907 ms and 3353 ms |
+| Provider cost per case and in total | USD 0 and USD 0 |
+
+5 simulated receipts were persisted. 17 cases had no catalog match under the scoring filters. Those can pass by returning an appropriate refusal or clarification. The suite separately exercises the second approval at INR 2,001 and a concurrent edit at the cutoff. Live Gemini and Groq probes both produced a structured tool request on synthetic input. No model usage is attributed to the offline replay.
+
+To reproduce, use two clean PowerShell terminals from the repository root. In **both** terminals point DATABASE_URL and TEST_DATABASE_URL at the same independent, seeded disposable database. Set MCP_BASE_URL to http://127.0.0.1:8100/mcp. Start the first terminal with uv run uvicorn app.main:app --host 127.0.0.1 --port 8100. In the second run:
+
+```powershell
+uv run python -m app.evaluate --model local --count 40 --revision (git rev-parse --short HEAD) --output artifacts/replay.json
+```
+
+The runner creates profiles and simulated orders. It refuses to run with TEST_DATABASE_URL missing. Use a new report name for each run. The report omits prompts, addresses, tokens, receipts and user identifiers.

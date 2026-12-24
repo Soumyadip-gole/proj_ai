@@ -10,6 +10,7 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] Supabase CLI linked and verified. Private baseline b4001 applied after a local migration rehearsal and hosted dry run. No pending SQL changes. 120 restaurants and 3,000 dishes with original IDs verified through the server.
 - [x] B2/B3 local checkout, Streamable HTTP with the official client and two-minute edits. B4 browser sign-up, checkout, edit and cancellation ran with a local identity stub.
 - [x] Owner-only order delivery. Transactional PostgreSQL notifications wake the live Orders screen. The test suite covers a rollback, a second owner, cancellation, session revocation and offline recovery.
+- [x] Local planner replay: 40/40 with 0 affected cases, 17 requests without a match and 5 simulated receipts. See [artifact](../artifacts/local-verified.json). Run provider scoring separately after quota review.
 - [ ] **Next: confirm one email sign-up and sign-in in a fresh browser at http://localhost:3000.** The hosted Auth settings endpoint accepted the server key, and email confirmation is enabled. Keep provider tests on fixtures. Ask for target approval before any new hosted writes or deployment.
 
 ## Resume the local build
