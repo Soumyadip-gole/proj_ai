@@ -106,7 +106,7 @@ The assistant installed the CLI and plugin, linked the project, generated and ch
 
 The app records placements, edits, cancellations and simulated milestones in the same transactions as the corresponding changes. Open Orders in two tabs under the same account. Cancel an eligible order in one tab and watch the other tab update. The [delivery design](ARCHITECTURE.md#order-event-delivery) explains database notifications, deadlines and replay.
 
-The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 99 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.
+The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 100 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.
 
 ## Replay results
 
@@ -127,5 +127,7 @@ To reproduce, use two clean PowerShell terminals from the repository root. In **
 ```powershell
 uv run python -m app.evaluate --model local --count 40 --revision (git rev-parse --short HEAD) --output artifacts/replay.json
 ```
+
+The [first local measurement](artifacts/local-first.json) missed token and cost information on early clarifications. The runner now records zero for offline turns and leaves unreported provider usage unavailable. A regression also checks that --model overrides the inherited planner. The app revision in the report identifies the checkout under test. The scoring scripts were developed alongside it.
 
 The runner creates profiles and simulated orders. It refuses to run with TEST_DATABASE_URL missing. Use a new report name for each run. The report omits prompts, addresses, tokens, receipts and user identifiers.

@@ -11,7 +11,7 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] B2/B3 local checkout, Streamable HTTP with the official client and two-minute edits. B4 browser sign-up, checkout, edit and cancellation ran with a local identity stub.
 - [x] Owner-only order delivery. Transactional PostgreSQL notifications wake the live Orders screen. The test suite covers a rollback, a second owner, cancellation, session revocation and offline recovery.
 - [x] Local planner replay: 40/40 with 0 affected cases, 17 requests without a match and 5 simulated receipts. See [artifact](../artifacts/local-verified.json). Run provider scoring separately after quota review.
-- [ ] **Next: confirm one email sign-up and sign-in in a fresh browser at http://localhost:3000.** The hosted Auth settings endpoint accepted the server key, and email confirmation is enabled. Keep provider tests on fixtures. Ask for target approval before any new hosted writes or deployment.
+- [ ] **Next: confirm one email sign-up and sign-in in a fresh browser at http://localhost:3000.** The hosted Auth settings endpoint accepted the publishable key, and email confirmation is enabled. Keep provider tests on fixtures. Ask for target approval before any new hosted writes or deployment.
 
 ## Resume the local build
 
@@ -92,3 +92,9 @@ Use a Bengaluru veg profile, INR 500 and peanut exclusion. Compare three matches
 Start with tests/test_commerce.py and tests/test_search.py on migrated PostgreSQL. The first two-account race passed, along with stale price, budget, exact 2,000 and 2,001 boundaries and a writer delayed beyond 120 seconds. During review an edit after an address change reused the new address. The regression failed before the profile version check and passed after it. The placed order retains its original address.
 
 B3 local MCP transport and internal session-bound client exercised via Uvicorn and the official SDK. Five HTTP integration tests passed. For remote acceptance use the public path with Inspector.
+
+### Supabase and push handoff
+
+The development API runs on loopback with the hosted catalog. The API holds a single session-mode listener per process. App Auth uses the Supabase publishable key, and the app owns the session cookie. CLI login worked from the Windows binary under web/node_modules. No second CLI login is required on this machine. GET /health, one public menu and the hosted Auth settings returned 200. The local service rejected an anonymous order subscription with 401. No public table or hosted test account was created. Do not run public deployment, authentication configuration pushes or edge function deployments without target approval.
+
+The final local suite passed 100 tests against disposable PostgreSQL. Three Playwright UI tests passed in Chrome. The desktop lifecycle used Uvicorn, a stub account provider, real HTTP MCP and simulated local checkout. The initial browser smoke missed an Orders click between receipt and refresh. The client now disables Orders while refreshing, and checkout through sign-out passed on the next run. Capture a real email confirmation before declaring live Auth complete. The next safe read is Invoke-RestMethod http://localhost:3000/health.
