@@ -12,6 +12,7 @@ Planned stack: Python 3.13, FastAPI, the Python MCP SDK and PostgreSQL with Reac
 
 | File | Use |
 | --- | --- |
+| [Complete Superpowers prompt](docs/SUPERPOWERS.md) | Paste this into a fresh implementation session or ask it to follow the file. |
 | [AGENTS.md](AGENTS.md) | Resume work in a fresh coding session. |
 | [Requirements](REQUIREMENTS.md) | Check the mandatory scope, search experience, confirmation and post-order edits. |
 | [Architecture](ARCHITECTURE.md) | Follow the system diagram, data model, transaction boundaries and trade-offs. |
@@ -62,6 +63,7 @@ For integration tests set DATABASE_URL to a disposable PostgreSQL database, migr
 | Initial setup | Codex helped inspect the brief, create the dataset download workflow and set up Git. | Checked the manifest, file counts and original IDs. |
 | Planning | Codex drafted requirements, architecture, tool contracts and evaluation cases. | Rechecked the live problem statement and dataset. The participant selected backend filtering, a two-minute edit window and short recommendations. |
 | Stack review | Codex compared PostgreSQL and MongoDB for menu reads, checkout and concurrent edits. | Participant requested Python and FastAPI. PostgreSQL selected for the shared ordering transaction. |
+| Handoff | Codex compared the working tree with the plan and brought the Superpowers instructions into the repo. | Checked the database driver, tracked files and offline restart path. |
 | Catalog | Codex added FastAPI, migration, import and filter tests. | Disposable PostgreSQL accepted both imports. Preserved zero spice levels found in the source. Seven tests passed. |
 
 Add entries as development proceeds, including what the participant independently reviewed, tested or changed. Before release follow the [submission checklist](docs/PLAN.md#release-checklist).

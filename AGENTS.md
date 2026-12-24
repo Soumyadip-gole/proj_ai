@@ -2,6 +2,10 @@
 
 This is the India AI Open AI Engineer (Build) submission. Start in the Git root containing fetch-data.ps1. The owner wants clear Git checkpoints and enough context to explain the project in a solo walkthrough.
 
+## Fresh session
+
+Read [the complete Superpowers prompt](docs/SUPERPOWERS.md) as the project handoff. Apply its full-build workflow when the user asks to continue implementation. For a narrower task, keep to the current request. Check [current position](docs/PLAN.md#current-position) every time. A GitHub clone can lag the working copy. If app/main.py or uv.lock is missing, check the local checkout and branch before rebuilding anything. Keep Git actions within the current authorization.
+
 ## First five minutes
 
 1. Read this file and [current position](docs/PLAN.md#current-position). Run `git status -sb`, `git log -3 --oneline` and `git remote -v`. Check the active branch, user changes and deadline before editing. Preserve existing work.

@@ -7,7 +7,17 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] Repository initialized and six source files verified against the manifest.
 - [x] Judge contract, design choices, acceptance cases and release gates recorded.
 - [x] B1 catalog slice. Python 3.13, FastAPI and PostgreSQL. Migrated a disposable PostgreSQL instance, seeded twice (120 restaurants, 3,000 dishes each time), verified seven tests including diet, allergens and injection projection. See [run instructions](../README.md#run-the-catalog-api).
-- [ ] **Next: finish B1.** Verify the target Supabase connection, set up Supabase Auth and owner-scoped profiles, then issue and isolate test tokens. Check hosting and model quota. Local provider keys are configured.
+- [ ] **Next: finish B1.** Reproduce the catalog tests, then write the identity isolation test below. Verify hosted Supabase access in parallel. Complete web auth and profile ownership, check hosting and model quota.
+
+## Resume B1 without chat history
+
+At the catalog checkpoint the local branch included four commits beyond the original remote setup. Verify the current upstream before choosing a checkout. No cloud deployment or hosted migration has been verified. The disposable database used for the original seven-test run was stopped. Use a new disposable instance for repeatable tests. The ignored .env contained Gemini and Groq settings only at that checkpoint. Check variable presence without displaying values. The local Supabase connector configuration does not prove project access. Confirm the intended project and session before changing hosted data.
+
+1. From the root run `uv sync --locked`, then `uv run python -m pytest -q`. Without TEST_DATABASE_URL expect database skips. For the full run follow the [PostgreSQL setup](../README.md#run-the-catalog-api), using a dedicated test database. Never downgrade or reset a hosted project to reproduce a test.
+2. Inspect app/db.py (synchronous Psycopg engine), app/main.py (FastAPI lifespan and public catalog), app/seed.py (verified importer), migrations/versions and tests/test_catalog.py. The current menu accepts browsing filters. Checkout must always reapply saved restrictions independently.
+3. First new failing test: two identical valid profile requests to POST /api/eval/token must return 200 with only token, yield distinct principals, and reject access to each other's records. Check invalid profiles create no identity. Add an Alembic revision for identities, profile ownership and expiring token digests. Implement issuance once here. Reuse that implementation for B3 bearer checks and verify separate carts when B2 exists.
+4. Web login uses Supabase Auth. Keep evaluation identities independent. If hosted access is unavailable, test the local persistence and authorization boundary against disposable PostgreSQL and isolate the provider adapter. Leave real sign-up, logout, profile isolation and live connection unchecked until demonstrated. No provider secret is required for direct judge tools.
+5. On interruption replace the next-action line with the exact failing test or missing evidence, affected paths, and next safe command. Keep working decisions in REQUIREMENTS.md, the exact judge vocabulary in docs/API.md and design trade-offs in ARCHITECTURE.md. Avoid stale task duplication in the master prompt.
 
 ## Build sequence
 
@@ -15,9 +25,9 @@ Work through the rows in order. Deliver a small testable commit at each checkpoi
 
 | Step | Deliverable | Exit evidence |
 | --- | --- | --- |
-| B1 | Pin Python 3.13 with uv, FastAPI, Pydantic, pytest, environment validation, async SQLAlchemy, Psycopg 3 and Alembic migrations on PostgreSQL, verified import, identity and profile. Choose a host with HTTPS and a persistent DB. | Clean seed twice, counts and IDs intact. Sign up, session logout, two independent test tokens. Confirm hosting availability and server-side model quota. |
+| B1 | Pin Python 3.13 with uv, FastAPI, Pydantic, pytest, environment validation, synchronous SQLAlchemy in FastAPI worker threads, Psycopg 3 and Alembic migrations on PostgreSQL, verified import, identity and profile. Choose a host with HTTPS and a persistent DB. | Clean seed twice, counts and IDs intact. Sign up, session logout, two independent test tokens. Confirm hosting availability and server-side model quota. |
 | B2 | Implement search, menu, cart, eligibility, price, ETA, preview, place, tracking and cancellation. Add fake-clock simulator tests. | Prove the same rules for direct dish ID and search. Prove atomic placement and lifecycle. |
-| B3 | Bind the eight tools and token endpoint. Verify over real Streamable HTTP and deploy a first build. | MCP Inspector lists schemas, completes an order, tracks and cancels. Recheck on the public HTTPS path from a fresh client. |
+| B3 | Bind the eight tools to the B1 identity service and verify the existing token endpoint. Verify over real Streamable HTTP and deploy a first build. | MCP Inspector lists schemas, completes an order, tracks and cancels. Recheck on the public HTTPS path from a fresh client. |
 | B4 | Build Genie sign-in, profile, search cards, chat, server-side model calls, visible traces, cart and approval prompts. | Test a two-turn edit, one clarification, a refusal, no-match negotiation, preview, yes, tracking and cancellation. Check desktop and mobile layouts. |
 | B5 | Run the evaluation suite and release checks. Fix the first failing required scenario and save a before/after trace. | At least 25 official cases with all five metrics, passing guardrail tests, README and deployment evidence. |
 | B6 | Add the requested two-minute edits using the hold built in B2. Enable explicit draft, revised preview and confirmation. | Pass deadline and concurrency cases below. If time is tight, prioritize B1–B5 and mark any missing edit support in the README. |
