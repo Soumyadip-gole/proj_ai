@@ -2,7 +2,15 @@
 name = "twiggy-genie"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["fastapi", "uvicorn", "sqlalchemy", "psycopg[binary]", "alembic", "pydantic-settings"]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "psycopg[binary]",
+    "alembic",
+    "pydantic-settings",
+    "mcp>=1.30,<2",
+]
 
 [dependency-groups]
 dev = [

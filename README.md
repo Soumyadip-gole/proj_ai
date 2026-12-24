@@ -89,3 +89,9 @@ For browser sessions set APP_ORIGIN to the exact HTTPS origin. In the intended S
 Cart writes lock the profile and version the cart. Submit a replacement list with the displayed version. Preview before placing, obtain consent for each separate budget or high-value challenge and use track_order for current status. The first 120 seconds allow edits or cancellation. Delivery is simulated.
 
 Codex implemented catalog search, restrictions and transactional checkout. Concurrent placement, foreign IDs, the edit cutoff and changed-address regression ran on disposable PostgreSQL.
+
+## MCP over HTTP
+
+Run uv run uvicorn app.main:app on loopback after applying migrations. In MCP Inspector use Streamable HTTP with http://127.0.0.1:8000/mcp and the evaluation token as bearer. Configure APP_ORIGIN for the expected client Origin if needed. Check discovery, search, menu, cart, preview and the final receipt. Prompt for consent before place_order, for budget consent before resubmitting budget_review_id and again before sending extra_confirmation_id for totals above INR 2,000. Use confirmation IDs only for the displayed owner and version. Inspect tracking immediately to try a change. The browser issues its own short-lived internal credential.
+
+Codex integrated the official SDK and tested bearer isolation, discovery, order editing and error behavior through local Uvicorn. Public Inspector verification is pending.

@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from sqlalchemy import text
 
 from app.db import engine
+from app import transport
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -17,7 +18,8 @@ async def lifespan(app: FastAPI):
     db = engine()
     app.state.db = db
     try:
-        yield
+        async with transport.runtime(app):
+            yield
     finally:
         db.dispose()
 
@@ -26,6 +28,7 @@ app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 
 
 app.include_router(router)
+transport.install(app)
 
 
 @app.exception_handler(Failure)

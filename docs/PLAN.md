@@ -7,7 +7,7 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] Repository initialized and six source files verified against the manifest.
 - [x] Judge contract, design choices, acceptance cases and release gates recorded.
 - [x] B1 catalog slice. Python 3.13, FastAPI and PostgreSQL. Migrated a disposable PostgreSQL instance, seeded twice (120 restaurants, 3,000 dishes each time), verified seven tests including diet, allergens and injection projection. See [run instructions](../README.md#run-the-catalog-api).
-- [ ] **Next: verify hosted B1 when available. Continue with real HTTP in tests/test_transport.py.**
+- [ ] **Next: verify hosted B1 when available. Run the web approval tests in tests/test_genie.py. Hosted auth and public HTTPS remain pending.**
 
 Local B1 verified on disposable PostgreSQL. Six hashes matched, imports twice, seven baseline tests and 30 catalog, identity and provider tests passed. Provider calls used fixtures. No active hosted target verified. Run uv run python -m pytest -q with TEST_DATABASE_URL set.
 ## Resume B1 without chat history
@@ -87,3 +87,5 @@ Use a Bengaluru veg profile, INR 500 and peanut exclusion. Compare three matches
 ### Local B2 and edit evidence
 
 Start with tests/test_commerce.py and tests/test_search.py on migrated PostgreSQL. The first two-account race passed, along with stale price, budget, exact 2,000 and 2,001 boundaries and a writer delayed beyond 120 seconds. During review an edit after an address change reused the new address. The regression failed before the profile version check and passed after it. The placed order retains its original address.
+
+B3 local MCP transport and internal session-bound client exercised via Uvicorn and the official SDK. Five HTTP integration tests passed. For remote acceptance use the public path with Inspector.
