@@ -9,3 +9,5 @@ Run `pwsh -File ./fetch-data.ps1` in this directory to download the official dat
 - Imported the original restaurant, dish and evaluation files. Preserve their IDs for the judges' tests.
 - Planned design: the commerce API enforces profile restrictions and order confirmation for both Genie and external MCP clients. The model handles conversation and clarification.
 - Next step: load the catalog and verify diet and allergen filters against the sample requests.
+
+See [requirements and API acceptance checks](REQUIREMENTS.md) for the judge contract and planned product behavior.
