@@ -6,6 +6,8 @@ Genie will help a diner compare eligible meals, approve an exact cart and change
 
 **Status: pre-implementation.** The verified dataset and planning documents are available. The app, test accounts, test-token endpoint, live URL and evaluation results are pending.
 
+Planned stack: Python 3.13, FastAPI, the Python MCP SDK and PostgreSQL with React for the browser. See the [database decision](ARCHITECTURE.md#database-decision).
+
 ## Start here
 
 | File | Use |
@@ -42,5 +44,6 @@ The script downloads the official archive into `data/twiggy_genie_v1/`, checks a
 | --- | --- | --- |
 | Initial setup | Codex helped inspect the brief, create the dataset download workflow and set up Git. | Checked the manifest, file counts and original IDs. |
 | Planning | Codex drafted requirements, architecture, tool contracts and evaluation cases. | Rechecked the live problem statement and dataset. The participant selected backend filtering, a two-minute edit window and short recommendations. |
+| Stack review | Codex compared PostgreSQL and MongoDB for menu reads, checkout and concurrent edits. | Participant requested Python and FastAPI. PostgreSQL selected for the shared ordering transaction. |
 
 Add entries as development proceeds, including what the participant independently reviewed, tested or changed. Before release follow the [submission checklist](docs/PLAN.md#release-checklist).

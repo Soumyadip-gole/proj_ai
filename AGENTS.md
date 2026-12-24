@@ -12,6 +12,7 @@ This is the India AI Open AI Engineer (Build) submission. Start in the Git root 
 
 ## Rules that must survive every session
 
+- Use Python 3.13, uv, FastAPI and the official Python MCP SDK. Use PostgreSQL for persistence and concurrency tests. Keep React for the browser.
 - Keep POST /api/eval/token, bearer-protected /mcp and the eight names in docs/API.md. Judge access works without a browser login or provider key. Genie calls the same MCP tools.
 - Enforce ownership, restaurant availability, diet, allergens, budget, confirmation and order state in commerce code. No prompt or tool result can grant approval. No order without an unexpired owner-bound preview. A total above INR 2,000 needs an additional approval.
 - Give the owner 120 seconds from placement for a freshly confirmed same-restaurant edit. Keep the original deadline, order ID and prior history. Test the exact boundary with a controlled clock.

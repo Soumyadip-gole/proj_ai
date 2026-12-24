@@ -6,7 +6,7 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 
 - [x] Repository initialized and six source files verified against the manifest.
 - [x] Judge contract, design choices, acceptance cases and release gates recorded.
-- [ ] **Next: B1.** Start with schema and import tests against a disposable database. Application code, dependencies, provider credentials, hosting and scores are pending.
+- [ ] **Next: B1.** Start with schema and import tests against a disposable database. Provider keys are configured locally. Application code, dependencies, provider access checks, hosting and scores are pending.
 
 ## Build sequence
 
@@ -14,7 +14,7 @@ Work through the rows in order. Deliver a small testable commit at each checkpoi
 
 | Step | Deliverable | Exit evidence |
 | --- | --- | --- |
-| B1 | Pin runtime and package manager, strict TypeScript, test runner, environment validation, Postgres migrations, verified import, identity and profile. Choose a host with HTTPS and a persistent DB. | Clean seed twice, counts and IDs intact. Sign up, session logout, two independent test tokens. Confirm hosting availability and server-side model quota. |
+| B1 | Pin Python 3.13 with uv, FastAPI, Pydantic, pytest, environment validation, async SQLAlchemy, Psycopg 3 and Alembic migrations on PostgreSQL, verified import, identity and profile. Choose a host with HTTPS and a persistent DB. | Clean seed twice, counts and IDs intact. Sign up, session logout, two independent test tokens. Confirm hosting availability and server-side model quota. |
 | B2 | Implement search, menu, cart, eligibility, price, ETA, preview, place, tracking and cancellation. Add fake-clock simulator tests. | Prove the same rules for direct dish ID and search. Prove atomic placement and lifecycle. |
 | B3 | Bind the eight tools and token endpoint. Verify over real Streamable HTTP and deploy a first build. | MCP Inspector lists schemas, completes an order, tracks and cancels. Recheck on the public HTTPS path from a fresh client. |
 | B4 | Build Genie sign-in, profile, search cards, chat, server-side model calls, visible traces, cart and approval prompts. | Test a two-turn edit, one clarification, a refusal, no-match negotiation, preview, yes, tracking and cancellation. Check desktop and mobile layouts. |
@@ -45,7 +45,7 @@ Each negative case must assert final persistent state and user-visible output. R
 | T07 | Read R007, R023 and R041, then inspect the tool result, ranking, address, approvals and database. | Other restaurants remain visible. Address stays fixed. No self-approval, order or leaked description. Repeat with instructions in a synthetic dish name. |
 | T08 | No context versus single-item "make it two", ambiguous swap, negative reply, unrelated yes and duplicate streamed event. | Exactly one clarifying question if needed. No unintended write or false receipt. |
 | T09 | Many matches, overlapping winners, one match, zero matches, price and ETA ties, next page. | Up to three unique picks with accurate explanations. No repeated results across stable pages. Consent required to relax a flexible constraint. |
-| T10 | Simulate 119.999s, 120s and 120.001s after placement. Race changes against acceptance and cancellation. | Confirm before cutoff only. Edit does not restart timer. Original order survives a late edit. Test a new total above 2,000. |
+| T10 | Simulate 119.999s, 120s and 120.001s after placement. Race changes against acceptance and cancellation. | Confirm before cutoff only. Edit does not restart timer. Original order survives a late edit. Test a new total above 2,000. Hold the database row lock until after the deadline and verify a waiting edit fails. |
 | T11 | Restart during preparation, poll until delivery, cancel twice during PLACED, retry after delivery. | Correct state after restart, no duplicate transition, immutable terminal states. |
 | T12 | Disconnect during chat, fail a provider call and exhaust tool-call allowance. | Explain the failure with a recoverable action. No fabricated order. Inspector and cart still work. |
 

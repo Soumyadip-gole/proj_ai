@@ -23,7 +23,9 @@ flowchart TD
   Web -->|stream and cart updates| Browser
 ```
 
-Use a TypeScript modular monolith. Serve a React web client and a Node/Express application from one HTTPS origin. Use the official TypeScript MCP SDK with Streamable HTTP, strict runtime schemas, PostgreSQL, and a server-side tool-calling model adapter. Choose Better Auth for web sessions and Gemini as the first model to evaluate. Confirm installed versions, deployment support, model access and quota during the first build. No paid tier is assumed.
+Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, async SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
+
+Use server-managed web sessions with opaque cookie IDs and a maintained password hashing library. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
 
 ## Ownership of decisions
 
@@ -39,11 +41,19 @@ Use a TypeScript modular monolith. Serve a React web client and a Node/Express a
 
 Organize by feature under the planned src directory: identity, catalog, cart, orders, mcp, genie and web. Place shared schemas at the transport boundary. Pass the current principal, clock and transaction explicitly. Keep ranking and policy functions independent of HTTP and SQL. Handlers validate input, call a use case and shape the result. Use a real database for concurrency tests and a controlled clock for simulator tests.
 
+## Database decision
+
+Keep PostgreSQL as the single database. The verified catalog has 120 restaurants and 3,000 dishes. Each dish belongs to one restaurant. Store each dish once, index restaurant_id and enforce the reference with a foreign key. Use a text array for the small allergen list and JSONB for immutable preview details. Keep prices, owners, versions, states and deadlines in typed columns.
+
+MongoDB would suit a menu read that loads all 25 dishes as one restaurant document. It also supports transactions across documents. The deciding case here is checkout. Two requests may hold different valid previews for one cart. Locking the cart row and checking its version ensures only one placement consumes that cart. A unique constraint on preview ID alone would miss this case. PostgreSQL can commit the receipt, order lines, event and cart reset in the same transaction. A second datastore would add deployment and recovery work for a small catalog.
+
+For an edit waiting on another writer, take the owner-scoped order lock with SELECT FOR UPDATE and then check clock_timestamp() against edit_until. PostgreSQL now() reflects transaction start and could admit a late edit after a lock wait. Add a real PostgreSQL test that starts before the cutoff, blocks on the row and resumes after it. The edit must fail without changing confirmed lines.
+
 ## Data model
 
 | Record | Keys, relationships and relevant fields |
 | --- | --- |
-| Users, web sessions, evaluation tokens | Auth-managed user and session records. Evaluation and internal MCP credentials reference one user, scope and expiry. Store only token digests. Revoke internal access on logout. |
+| Users, web sessions, evaluation tokens | User records and server-managed sessions. Evaluation and internal MCP credentials reference one user, scope and expiry. Store only token digests. Revoke internal access on logout. |
 | Profiles | One per user, address label, city, latitude, longitude, diet, allergen set, optional budget and version. Increment version on changes. |
 | Restaurants and dishes | Original restaurant and dish IDs, city, cuisine, coordinates, rating, is_open, price_band and menu facts. Index restaurant by city and dishes by restaurant. Keep raw descriptions outside agent views. |
 | Conversations | Owner, current referents, request constraints, pending question and current approval stage. Keep history scoped and bounded. |
@@ -97,8 +107,8 @@ For an edit, create a proposed replacement snapshot beside the current order. Lo
 
 - Exclude free-form descriptions during projection for every model and tool response. Treat names and model text as plain data. Never execute embedded links or markup. Allow only registered tools and validated fields. Do not grant the model arbitrary network access, credentials, address editing or the ability to approve its own requests.
 - Use HTTPS, restricted origins, protected session cookies, anti-CSRF checks on cookie writes and per-user authorization. Separate test identities from chat billing. Limit request sizes, pagination, quantities, model calls and spend. Redact addresses, secrets, approval IDs and sensitive profile data from telemetry.
-- Deploy one always-available Node service with managed PostgreSQL in the same region. Use a single origin for the web UI and MCP, persistent storage and an HTTPS endpoint that preserves streams. Test cold starts, restarts, quota exhaustion and access in incognito before locking the link. Keep the model replaceable. Direct commerce tools work during a model outage.
-- Planned configuration: DATABASE_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL, MCP_BASE_URL, GEMINI_API_KEY and GEMINI_MODEL. Add actual variable names to .env.example when consumed. Use dedicated demo credentials and a separate evaluation database. Never commit live credentials.
+- Deploy one always-available FastAPI service with managed PostgreSQL in the same region. Use a single origin for the web UI and MCP, persistent storage and an HTTPS endpoint that preserves streams. Test cold starts, restarts, quota exhaustion and access in incognito before locking the link. Keep the model replaceable. Direct commerce tools work during a model outage.
+- Planned configuration: DATABASE_URL, APP_ORIGIN, MCP_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY and GROQ_MODEL. Add actual variable names to .env.example when consumed. Use dedicated demo credentials and a separate evaluation database. Never commit live credentials.
 - Log request ID, tool, result code, duration and model usage. Use a server time source for the edit window. Check health and a synthetic read-only search during the judging window. Revert a broken release to the last tested build with compatible migrations.
 
 ## Trade-offs and open checks
@@ -107,4 +117,4 @@ A single process reduces deployment work and keeps transactions together. Callin
 
 Verify hosting, model limits and MCP Inspector connectivity before investing in optional features. Test the two-minute wait against the judges' tracking experience. Document approximations and any deviation from this design in the README.
 
-Sources: [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/), [session management](https://better-auth.com/docs/concepts/session-management), [Gemini tool calling](https://ai.google.dev/gemini-api/docs/function-calling), [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
+Sources: [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk), [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html), [PostgreSQL time functions](https://www.postgresql.org/docs/current/functions-datetime.html), [MongoDB atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/), [Gemini tool calling](https://ai.google.dev/gemini-api/docs/function-calling), [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).

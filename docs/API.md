@@ -56,7 +56,7 @@ Proposed same-origin routes for the web app. Session cookies authorize the brows
 
 | Route | Request | Result |
 | --- | --- | --- |
-| /api/auth/* | Auth library registration, login, logout and session requests | Session or safe authentication error |
+| /api/auth/* | FastAPI registration, login, logout and session requests | Session or safe authentication error |
 | GET /api/profile | Current session | Saved profile and version |
 | PATCH /api/profile | Version and validated address, diet, allergens or budget changes | New profile version and any cart conflicts |
 | POST /api/chat | Conversation ID, unique turn ID and user text | Stream of sanitized text, tool summaries, cart snapshots, preview cards, receipts or errors |
