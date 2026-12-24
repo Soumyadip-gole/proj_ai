@@ -25,7 +25,7 @@ flowchart TD
 
 Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
 
-Plan Supabase Auth with server-managed web sessions with opaque cookie IDs and provider-managed passwords. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
+Use Supabase Auth with server-managed web sessions with opaque cookie IDs and provider-managed passwords. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
 
 ## Ownership of decisions
 
@@ -99,7 +99,7 @@ stateDiagram-v2
   CANCELLED --> [*]
 ```
 
-Compute transitions from persisted server timestamps on reads and writes. Record due transitions once, in sequence, even after a restart. At 120 seconds accept, then start preparing after a short simulated handoff included in prep. Use the quoted prep and travel to calculate subsequent boundaries. Poll on demand first. A later SSE stream can reuse the same timeline.
+Compute transitions from persisted server timestamps on reads and writes. Record due transitions once, in sequence, even after a restart. At 120 seconds accept, then start preparing after a short simulated handoff included in prep. Use the quoted prep and travel to calculate subsequent boundaries. Server-sent events reuse this same timeline. A reconnect reconstructs due states from database time.
 
 For an edit, create a proposed replacement snapshot beside the current order. Lock and re-read the order, check database wall time after taking the lock, compare the version and require a fresh preview. Only one edit or cancellation can win against that version. Update the original receipt and version, preserve prior lines in history and keep placed_at and edit_until fixed. If the window closes, discard the draft and return the current receipt. Client clock changes cannot extend it.
 
@@ -118,3 +118,11 @@ A single process reduces deployment work and keeps transactions together. Callin
 Verify hosting, model limits and MCP Inspector connectivity before investing in optional features. Test the two-minute wait against the judges' tracking experience. Document approximations and any deviation from this design in the README.
 
 Sources: [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk), [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html), [PostgreSQL time functions](https://www.postgresql.org/docs/current/functions-datetime.html), [MongoDB atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/), [Gemini tool calling](https://ai.google.dev/gemini-api/docs/function-calling), [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
+
+## Order event delivery
+
+An order change and its history entry commit together. A new event calls PostgreSQL pg_notify in that transaction. The only payload is a hashed owner routing key. A rolled-back change produces no signal. Each FastAPI process uses one dedicated session connection for LISTEN, separate from the request pool.
+
+The Orders view opens a same-origin EventSource. FastAPI resolves the web session and emits only that owner's latest ten receipts. Browser commands still pass through commerce and MCP. Feed wake-ups cannot place, edit or cancel an order. A wake-up loads the current records from PostgreSQL, so losing a signal does not lose the order. The listener resynchronizes after a reconnect. The stream checks session expiry and the next simulated transition on the server, with a 15-second maximum recovery interval.
+
+This is an event-driven customer view of a simulator. Restaurant staff access would require a separate restaurant membership model and venue-scoped authorization. Each receipt carries a restaurant ID. Orders are never served directly through the anonymous Data API.

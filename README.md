@@ -1,12 +1,16 @@
 # Twiggy Genie
 
-India AI Open 2026 · AI Engineer (Build)
+India AI Open 2026 Â· AI Engineer (Build)
 
-Genie will help a diner compare eligible meals, approve an exact cart and change a simulated order during the first two minutes. The web agent and external MCP clients will use the same ordering service.
+Genie is a simulated food ordering app. It uses FastAPI, React, the official Python MCP SDK, Supabase Auth and PostgreSQL. The browser and external clients share the same checkout and eligibility checks.
 
-**Status: local FastAPI catalog.** Health and menu reads work with seeded PostgreSQL. Identity, ordering, MCP, deployment and intent scores are pending.
+**Current setup.** The local app reads a seeded private Supabase database. Email signup is enabled with confirmation. A new account and email confirmation still need a real user test. Public hosting and judge access over HTTPS remain open.
 
-Planned stack: Python 3.13, FastAPI, the Python MCP SDK and PostgreSQL with React for the browser. See the [database decision](ARCHITECTURE.md#database-decision).
+## Open the app on this Windows machine
+
+After setup, double-click **Start Genie.cmd** in this checkout, then visit http://localhost:3000. If the app is already running, open that link directly. Create an account using an inbox you control, confirm the email, sign in and save a delivery profile. All orders are simulated. Keep the Orders screen open for live status changes. Each owner can edit or cancel during the original 120-second window.
+
+The backend uses the project URL and publishable key to verify email credentials and a TLS-verified server-only connection for PostgreSQL. Use the direct endpoint or a session pooler for PostgreSQL notifications. Set the same browser origin and internal MCP address as in the launcher. The launcher uses local menu planning by default. Hosting instructions are in [supabase/README.md](supabase/README.md).
 
 ## Start here
 
@@ -33,7 +37,7 @@ The script downloads the official archive into `data/twiggy_genie_v1/`, checks a
 
 Install uv and run the dataset setup above. Use Python 3.13 and a dedicated development PostgreSQL database. Add DATABASE_URL to the existing ignored .env file or set it in your shell. See [.env.example](.env.example). For Supabase use the PostgreSQL URI from Connect, with TLS, direct or session pooler. The Supabase MCP connection and LLM keys do not grant the running app database access.
 
-Run from the project root with a database owner that can create the private genie schema. The seed verifies both JSON hashes, preserves existing IDs and skips rows already imported. Use a fresh database for a clean import.
+For a **fresh disposable PostgreSQL database only**, run from the project root with a schema owner that can create the private genie schema. The seed verifies both JSON hashes, preserves existing IDs and skips rows already imported. Use a fresh database for a clean import.
 
 ```powershell
 uv sync --locked
@@ -44,17 +48,17 @@ uv run uvicorn app.main:app --reload
 
 Open [health](http://127.0.0.1:8000/health) or [the vegetarian menu excluding peanuts](http://127.0.0.1:8000/api/restaurants/R001/menu?diet=veg&allergens=peanut). Repeat the allergens parameter for multiple exclusions. These public filters apply to browsing. Cart safety will require the authenticated profile. Raw restaurant descriptions are omitted during import.
 
-For integration tests set DATABASE_URL to a disposable PostgreSQL database, migrate and seed it twice as above, then set `$env:TEST_DATABASE_URL = $env:DATABASE_URL` in PowerShell. Run `uv run python -m pytest -q`. Database tests skip when TEST_DATABASE_URL is absent. The dataset check runs offline. The app uses a server-only schema with row-level security enabled, so use the schema owner for local setup and verification.
+Stop the app and open a separate terminal for local tests. For integration tests set DATABASE_URL to a disposable PostgreSQL database, migrate and seed it twice as above, then set `$env:TEST_DATABASE_URL = $env:DATABASE_URL` in PowerShell. Run `uv run python -m pytest -q`. Database tests skip when TEST_DATABASE_URL is absent. The dataset check runs offline. The app uses a server-only schema with row-level security enabled, so use the schema owner for local setup and verification.
 
 ## Feature status
 
 | Area | Evidence |
 | --- | --- |
 | Setup | Checked all six local hashes. Found 120 restaurants, 3,000 dishes and 40 sample intents. |
-| M1-M5 | FastAPI health and filtered menus tested locally. Identity, carts, MCP and chat pending. |
+| M1â€“M5 | Browser profiles, private carts, MCP checkout and the order stream verified locally. Hosted catalog reads verified with TLS. Real mailbox flow pending. |
 | M6 | Evaluation protocol drafted. No measured task success, constraint violations, average tool calls, latency or inference cost yet. |
 | Demo | Deployment and external client verification pending. |
-| Extensions | Two-minute editing, Hinglish, pushed tracking and preference memory pending. |
+| Extensions | Two-minute edits and order updates over Server-Sent Events tested locally. |
 
 ## AI usage log
 
@@ -75,7 +79,7 @@ Apply Alembic head first. For a simulated user run this in PowerShell. Each requ
 
 ```powershell
 $body = '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
-$judge = Invoke-RestMethod http://127.0.0.1:8000/api/eval/token -Method Post -ContentType application/json -Body $body
+$judge = Invoke-RestMethod http://127.0.0.1:3000/api/eval/token -Method Post -ContentType application/json -Body $body
 ```
 
 For browser sessions set APP_ORIGIN to the exact HTTPS origin. In the intended Supabase dashboard enable email authentication, configure the confirmation redirect to your application and copy Project URL and publishable key into the ignored .env as SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Set DATABASE_URL separately from Connect. The backend verifies credentials, revokes the temporary provider session and issues a one-hour secure cookie. Confirm email before login if required.
@@ -92,6 +96,14 @@ Codex implemented catalog search, restrictions and transactional checkout. Concu
 
 ## MCP over HTTP
 
-Run uv run uvicorn app.main:app on loopback after applying migrations. In MCP Inspector use Streamable HTTP with http://127.0.0.1:8000/mcp and the evaluation token as bearer. Configure APP_ORIGIN for the expected client Origin if needed. Check discovery, search, menu, cart, preview and the final receipt. Prompt for consent before place_order, for budget consent before resubmitting budget_review_id and again before sending extra_confirmation_id for totals above INR 2,000. Use confirmation IDs only for the displayed owner and version. Inspect tracking immediately to try a change. The browser issues its own short-lived internal credential.
+Use the local launcher, or run uv run uvicorn app.main:app on loopback after applying migrations to an independent database. In MCP Inspector use Streamable HTTP with http://127.0.0.1:3000/mcp and the evaluation token as bearer. Configure APP_ORIGIN for the expected client Origin if needed. Check discovery, search, menu, cart, preview and the final receipt. Prompt for consent before place_order, for budget consent before resubmitting budget_review_id and again before sending extra_confirmation_id for totals above INR 2,000. Use confirmation IDs only for the displayed owner and version. Inspect tracking immediately to try a change. The browser issues its own short-lived internal credential.
 
 Codex integrated the official SDK and tested bearer isolation, discovery, order editing and error behavior through local Uvicorn. Public Inspector verification is pending.
+
+### Supabase and order updates
+
+The assistant installed the CLI and plugin, linked the project, generated and checked the private migration and verified the live catalog. The private schema has 15 tables including revision metadata. All have row-level security. Direct API-role grants were revoked. The verified connection used TLS 1.3. No anonymous test table is needed.
+
+The app records placements, edits, cancellations and simulated milestones in the same transactions as the corresponding changes. Open Orders in two tabs under the same account. Cancel an eligible order in one tab and watch the other tab update. The [delivery design](ARCHITECTURE.md#order-event-delivery) explains database notifications, deadlines and replay.
+
+The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 99 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.

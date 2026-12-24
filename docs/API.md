@@ -73,3 +73,9 @@ Use cookie sessions for web sign-up/login/logout and owner-scoped profile reads 
 - Never automatically repeat an additive write without a stable request_id. For keyed writes claim (owner, action, key) atomically with the payload fingerprint and outcome. Return the original receipt on identical retries and a conflict on different payloads. Retain keys for at least the full retry window. An identical cancellation retry returns the cancelled receipt. Use the preview ID for placement deduplication. A consumed ID cannot create a new order.
 
 References: [MCP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+
+## Order stream
+
+Open GET /api/orders/stream with a current web session cookie. The response uses text/event-stream with private cache controls. Each data event contains an orders array in descending placement order. Replace the displayed list on each message. Initial connection and reconnection receive a snapshot. The event named expired instructs the client to close the stream and sign in again. An unauthenticated request returns 401. Delivery times and edit cutoffs come from the database. The browser cannot advance order state.
+
+GET /api/orders returns up to ten receipts. POST /api/tools/{tool} with a JSON argument object permits search, menu, cart reads, direct cart changes and tracking. Only an explicit POST /api/approvals decision on a pending server action may place or amend a browser order.

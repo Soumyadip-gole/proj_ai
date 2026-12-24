@@ -7,6 +7,7 @@ from sqlalchemy import text
 from psycopg.types.json import Jsonb
 
 from app import catalog
+from app.order_events import order_channel
 from app.identity import profile_for
 
 
@@ -114,10 +115,14 @@ def receipt(order, at):
 
 
 def event(conn, order, name, at):
-    conn.execute(text("""
+    inserted = conn.execute(text("""
         INSERT INTO genie.events (order_id,event,happened_at,snapshot)
         VALUES (:id,:event,:at,:snapshot) ON CONFLICT DO NOTHING
     """), dict(id=order["order_id"], event=name, at=at, snapshot=Jsonb(order["quote"])))
+    if inserted.rowcount:
+        # PostgreSQL dispatches one wake-up per owner only after commit.
+        conn.execute(text("SELECT pg_notify('genie_orders', :key)"),
+                     {"key": order_channel(order["owner"])})
 
 
 def find_order(conn, owner, order_id):
@@ -238,7 +243,7 @@ def confirm(conn, owner, profile, cart, args, editing):
         """), dict(version=order["version"], owner=owner, id=order["order_id"], quote=Jsonb(data)))
         event(conn, order, f"EDIT_{order['version']}", at)
     else:
-        order = dict(order_id=token_urlsafe(16), placed_at=at, version=1, cancelled_at=None, quote=data)
+        order = dict(owner=owner, order_id=token_urlsafe(16), placed_at=at, version=1, cancelled_at=None, quote=data)
         conn.execute(text("""
             INSERT INTO genie.orders (owner, order_id, placed_at, quote) VALUES (:owner,:id,:at,:quote)
         """), dict(owner=owner, id=order["order_id"], at=at, quote=Jsonb(data)))

@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from sqlalchemy import text
 
 from app.db import engine
-from app import transport
+from app import order_events, transport
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -17,10 +17,12 @@ from app.identity import Allergen, Diet, Failure, router
 async def lifespan(app: FastAPI):
     db = engine()
     app.state.db = db
+    app.state.order_bus = order_events.OrderBus(db)
     try:
         async with transport.runtime(app):
             yield
     finally:
+        app.state.order_bus.close()
         db.dispose()
 
 
@@ -84,3 +86,7 @@ def menu(
             ORDER BY id
         """), {"rid": restaurant_id, "diet": diet, "excluded": allergens or []})
         return {"restaurant": dict(restaurant), "items": [dict(row) for row in dishes.mappings()]}
+
+from app import web
+
+web.install(app)
