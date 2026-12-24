@@ -1,0 +1,10 @@
+/data/twiggy_genie_v1/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules/
+.next/
+.venv/
+__pycache__/
