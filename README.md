@@ -83,3 +83,9 @@ For browser sessions set APP_ORIGIN to the exact HTTPS origin. In the intended S
 | Session | AI contribution | Evidence |
 | --- | --- | --- |
 | Identity | Codex implemented profile isolation and the Supabase adapter. | Real PostgreSQL and mocked provider tests, live auth pending. |
+
+### Checkout simulation
+
+Cart writes lock the profile and version the cart. Submit a replacement list with the displayed version. Preview before placing, obtain consent for each separate budget or high-value challenge and use track_order for current status. The first 120 seconds allow edits or cancellation. Delivery is simulated.
+
+Codex implemented catalog search, restrictions and transactional checkout. Concurrent placement, foreign IDs, the edit cutoff and changed-address regression ran on disposable PostgreSQL.
