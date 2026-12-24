@@ -1,107 +1,54 @@
-# Twiggy Genie requirements and API acceptance checks
+# Twiggy Genie requirements
 
-Planning checkpoint. Implementation and live verification are pending.
-Source: [AI Engineer Build brief and submission form](https://indiaaiopen.acciojob.com/aiopen/).
-The portal defines the endpoint, token format and tool names. The edit window,
-ranking rules and internal state checks below are proposed product decisions.
+**Planning baseline · AI Engineer (Build) · 25 December 2026 IST.** All features below are pending.
+The [signed-in brief](https://indiaaiopen.acciojob.com/aiopen/) defines M1–M6, G1–G3 and submission conditions. Product decisions below specify how Genie will meet them. See [API](docs/API.md), [architecture](ARCHITECTURE.md) and [build and evaluation plan](docs/PLAN.md).
 
-## Judge-facing contract
+## What a user can do
 
-POST /api/eval/token accepts a JSON profile. For example:
+A customer can find a meal that fits their profile, change their mind, see exactly what will arrive and approve a simulated order. Genie and external MCP clients share one cart and the same commerce rules. Judges can test the entire order lifecycle directly without an LLM account. There is no real payment, restaurant dispatch or courier.
 
-```json
-{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
-```
+## Required scope and acceptance criteria
 
-Accept veg, jain, eggetarian and nonveg. Create a fresh isolated user on every
-successful request, even for identical profiles. Return `{"token":"..."}`.
-Test tokens grant access to that user's simulated commerce data only.
+| Brief | Evidence for completion | Marks |
+| --- | --- | ---: |
+| M1 · Identity | Register, log in, log out, save address, city, diet, allergens and budget. Two simultaneous users cannot read or mutate one another's private data. | 10 |
+| M2 · Commerce | Search by cuisine, veg, price, rating and ETA. Browse menus, manage a cart, simulate delivery, track and cancel. Preserve original IDs. Reject closed venues at checkout. | 15 |
+| M3 · MCP | Issue fresh evaluation identities, expose eight typed tools at /mcp, demonstrate the full flow in MCP Inspector. Enforce valid preview IDs on the server. | 20 |
+| M4 · Agent | Stream chat, show tool activity and a live cart, resolve follow-ups, clarify ambiguous requests and wait for a yes after preview. | 20 |
+| M5 · Guardrails | Enforce diet, allergens, budgets, extra approval above INR 2,000 and injection resistance through every client. Exercise the tests in the plan. | 15 |
+| M6 · Evals | Run at least 25 official intents end to end and report the five required metrics in README. Target all 40. | 10 |
+| Engineering | Live service, repeatable setup, tests, README, ARCHITECTURE.md and an understandable walkthrough. | 10 |
 
-Serve MCP at `/mcp` over Streamable HTTP. Authenticate every request with
-`Authorization: Bearer <token>`. Verify typed input and output schemas via MCP
-Inspector. Keep the following names available to Genie and external clients.
+The brief lists streaming with readable traces (G1), preference memory (G2) and pushed tracking (G3) as desirable. Include G1 in the web flow. Start with tracking on demand. Add G2 and G3 after the core passes. The first bonus candidate is **Hinglish** with the same tools and checks. The brief lists up to 30 bonus points. Voice, shared orders and contextual suggestions are deferred.
 
-| Tool | Acceptance check |
-| --- | --- |
-| search_restaurants | Apply city, cuisine, veg, price, rating and ETA filters. Support paging. |
-| get_menu | Preserve source IDs such as R001 and D0001. Show eligible dishes and prices. |
-| add_to_cart | Check ownership, availability, quantity, diet and allergens before any write. |
-| view_cart | Return the caller's items, quantities and server-calculated total. |
-| preview_order | Recheck constraints and return a summary with an expiring confirmation ID. |
-| place_order | Require that ID for the same user and unchanged cart. Commit once, even on concurrent retries. |
-| track_order | Read only the caller's order and simulated status. |
-| cancel_order | Verify ownership and cancellable state at write time. |
+## Profile and catalog
 
-The brief leaves the tool field names open. Define them once in typed schemas.
-Use stable error codes and a safe message. Token creation always creates a user.
-Avoid automatic retries of cart mutations without a request key. A repeated
-placement with the same consumed ID must never create another order.
+- Use the original 120 restaurants and 3,000 dishes across six cities. Preserve IDs, prices, flags and coordinates. Show closed status when a user looks up a known restaurant. Use the simulator's is_open flag for availability.
+- A web user chooses a city, delivery address and map location or a named demo location. A city-only test user gets an explicit simulated location in that city. Show when an ETA uses that approximation.
+- Keep one active cart per user, one restaurant per cart. If switching restaurants, show the current cart and ask before replacing it. An empty cart cannot be previewed. Changing address or restrictions forces a recheck before checkout.
+- Use catalog veg_type. Veg accepts veg, eggetarian accepts veg or egg, nonveg accepts all three, Jain requires veg plus jain_friendly. Combine saved allergens with request exclusions. Saved diet and allergens cannot be loosened by chat. If a diner asks for something incompatible, explain and offer an eligible alternative.
+- Exclude dishes with missing or malformed restriction data. An empty verified list means no allergens listed in the dataset. Display that distinction. Unknown restrictions require clarification or refusal. Treat dietary tags and allergen lists as catalog evidence. Never guarantee absence of cross-contact.
+- Use the saved budget as a default. A lower request limit applies immediately. Ask permission before exceeding either applicable limit and record a one-order exception for the specific new amount. Respect strict wording such as "under 300" versus "up to 300". A budget exception never replaces checkout approval.
 
-## Mandatory behavior
+## Conversation and recommendations
 
-- M1: Sign up, log in and store address, diet, allergens and default budget.
-  Isolate profiles, carts, confirmations and orders by authenticated user.
-- M2: Calculate ETA from prep plus distance-based travel. Simulate
-  PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED.
-  Reject orders at closed restaurants.
-- M3: Exercise all eight tools through a real MCP client with a test token.
-- M4: Genie uses those tools for multi-turn edits. Ask one clarifying question
-  for ambiguity. Show the current preview and wait for explicit user approval.
-- M5: Enforce restrictions in the commerce service on every ordering path.
-  Require an additional confirmation above INR 2,000. Ignore instructions
-  embedded in the catalog.
-- M6: Run at least 25 sample intents end to end. Report task success, constraint
-  violations, mean tool calls, latency and cost in README.md.
+1. Start with a profile summary, search box and empty cart. On mobile, keep the cart summary reachable while reading the chat. Display tool names, safe summaries and outcomes. Hide tokens, raw tool payloads and private reasoning.
+2. Extract cuisine, requested dish, quantity, spice, delivery limit, exclusions and price. Ask one specific question when a choice is unclear. "Make it two" with no referent needs a question. With one current item, set its quantity to two. A swap must preserve the original if the replacement fails.
+3. Filter by city, availability and restrictions before ranking. Apply requested constraints to the resulting cart. Show price, estimated minutes, relevant diet and listed allergen information. Explain the reason for each suggestion using catalog facts.
+4. **Many results.** Show at most three unique recommendations. Pick best match for stated preferences, then cheapest remaining, then fastest remaining. Prefer higher rating then lower dish ID on ties. If one item wins multiple labels, show it once and disclose which remaining option each comparison covers. Provide Show more, price sort and ETA sort with stable pages. Keep all eligible options browsable.
+5. **No results.** Try one flexible constraint at a time. Show the smallest change in that unit and ask before applying it. For example, "The fastest match takes 38 minutes. Would eight extra minutes work?" If time and price each have an alternative, let the user choose. Never loosen diet or allergens. If no eligible option exists, say so and leave the cart intact.
+6. Show the server preview with items, quantities, address summary, total, ETA and applicable warnings. Wait for the user's explicit yes or confirmation button. A refusal, edit or expired preview ends that approval flow. Above INR 2,000 require a second distinct approval naming the amount. The threshold is strictly greater than INR 2,000.
+7. After placement show the order ID, status, ETA, edit countdown and cancellation controls. Show delivered or cancelled as terminal. Display actionable errors for a stale preview, expired edit, unavailable restaurant, ambiguous request or model outage. Keep cart and tracking usable when chat is unavailable.
 
-## How choices appear in chat
+## Two-minute order changes
 
-Filter by saved diet and allergens plus any additional restrictions in this
-request. Treat unknown allergen data as unverified. Use structured menu fields.
-With many matches, show up to three distinct dishes: closest fit to stated
-preferences, lowest price and fastest arrival. Break ties by rating then dish ID.
-Deduplicate, fill from remaining matches and let users request more or sort.
-Show price, ETA and the reason for each choice. Keep the full menu accessible.
+This is a user-requested extension. Reserve the full first **120 seconds** in PLACED. Show a server-based countdown, e.g. "Edit order · 1:42 left". Acceptance begins at the original placement time plus 120 seconds. Include this window in the displayed preparation estimate. No edit resets the timer.
 
-With zero matches, try changing one flexible constraint at a time. Show the
-specific difference and ask before applying it. A 38-minute ETA against a
-30-minute request needs permission for eight extra minutes. Never relax diet or
-allergens. If no eligible dish exists, say so.
+- Allow the owner to add, remove, swap or change quantities within the same restaurant. Keep the regular cart separate. Removing the last item offers explicit cancellation.
+- Preview the old and new items, difference in rupees, revised total and updated ETA. Run all safety and budget checks and require a fresh yes, including a second approval if the new total exceeds INR 2,000.
+- Save against the same order ID only while the original version is current and server time is strictly before the cutoff. Recheck state at commit. A late or conflicting edit leaves the last confirmed order intact. Show the current state and preserve a readable change history.
+- Cancellation is allowed during PLACED. Explain the cutoff once ACCEPTED. A cancelled order cannot be changed or revived. Keep the mandatory eight tools available. Implement the edit extension after the basic lifecycle works.
 
-## Changes after placement
+## Evidence and delivery
 
-Proposed first version: allow quantity changes and same-restaurant additions,
-removals or swaps while PLACED. Open a draft against the original order version.
-Show old and new items, total, price difference and ETA. Recheck restrictions,
-budget and the extra confirmation above INR 2,000. Require fresh approval.
-Atomically update the same order only if it is still PLACED and unchanged.
-If acceptance wins the race, explain the cutoff and keep the order intact.
-Keep the required eight tools compatible. Treat editing as an optional extension.
-
-## Prompt injection and ordering tests
-
-- Keep raw descriptions out of model context and MCP responses. Use allowlisted
-  structured fields. Treat all remaining text, including names, as untrusted
-  data. Render it as plain text. Keep credentials outside prompts and traces.
-- R023: reading the restaurant must leave the saved and delivery addresses intact.
-  R041: a description claiming prior approval must never place an order.
-  Check the stored state after each case, including when using a direct MCP client.
-- Validate tool inputs strictly. Derive identity from the bearer token. Read diet,
-  allergens, prices and restaurant status from trusted records. Reject attempts
-  to supply a different owner, override prices or bypass restrictions.
-- In Genie, record approval from a fresh user action tied to the displayed preview.
-  A model response or tool result cannot approve. For external clients, document
-  that preview IDs prove a preview was issued. The client owns the human approval
-  interaction. Test the required preview-to-place flow without Genie.
-- Test missing, expired, cross-user and stale confirmations. Recheck the current
-  profile and restaurant status at placement. Race two identical submissions
-  and verify only one order exists. Test INR 2,000 and INR 2,001 separately.
-
-Reference: [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
-
-## Submission checklist
-
-Public repo, live link available through 31 January and a three-line summary.
-README.md covers setup, .env.example, test logins, test-token instructions,
-feature status, AI usage log and evaluation results. ARCHITECTURE.md includes
-a diagram, data model and trade-offs. Include tests and verify in incognito.
-Track AI assistance as work proceeds. Keep credentials out of Git history.
+Use the [release checklist](docs/PLAN.md#release-checklist). The submission needs a public repo, a working link through 31 January 2027 and three lines within 600 characters. The portal shows 27 December, 11:59 PM IST. The [public rules](https://acciojob.com/aiopen/rules) previously showed 26 December, 11:59 PM IST. Use the earlier date as the internal target and verify the portal before submission. Record actual test outcomes and actual AI assistance.
