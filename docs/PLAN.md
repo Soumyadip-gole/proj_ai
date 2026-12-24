@@ -6,7 +6,8 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 
 - [x] Repository initialized and six source files verified against the manifest.
 - [x] Judge contract, design choices, acceptance cases and release gates recorded.
-- [ ] **Next: B1.** Start with schema and import tests against a disposable database. Provider keys are configured locally. Application code, dependencies, provider access checks, hosting and scores are pending.
+- [x] B1 catalog slice. Python 3.13, FastAPI and PostgreSQL. Migrated a disposable PostgreSQL instance, seeded twice (120 restaurants, 3,000 dishes each time), verified seven tests including diet, allergens and injection projection. See [run instructions](../README.md#run-the-catalog-api).
+- [ ] **Next: finish B1.** Verify the target Supabase connection, set up Supabase Auth and owner-scoped profiles, then issue and isolate test tokens. Check hosting and model quota. Local provider keys are configured.
 
 ## Build sequence
 

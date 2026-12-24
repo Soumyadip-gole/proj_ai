@@ -23,9 +23,9 @@ flowchart TD
   Web -->|stream and cart updates| Browser
 ```
 
-Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, async SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
+Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
 
-Use server-managed web sessions with opaque cookie IDs and a maintained password hashing library. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
+Plan Supabase Auth with server-managed web sessions with opaque cookie IDs and provider-managed passwords. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
 
 ## Ownership of decisions
 

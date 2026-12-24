@@ -4,7 +4,7 @@ India AI Open 2026 · AI Engineer (Build)
 
 Genie will help a diner compare eligible meals, approve an exact cart and change a simulated order during the first two minutes. The web agent and external MCP clients will use the same ordering service.
 
-**Status: pre-implementation.** The verified dataset and planning documents are available. The app, test accounts, test-token endpoint, live URL and evaluation results are pending.
+**Status: local FastAPI catalog.** Health and menu reads work with seeded PostgreSQL. Identity, ordering, MCP, deployment and intent scores are pending.
 
 Planned stack: Python 3.13, FastAPI, the Python MCP SDK and PostgreSQL with React for the browser. See the [database decision](ARCHITECTURE.md#database-decision).
 
@@ -28,12 +28,29 @@ pwsh -File ./fetch-data.ps1
 
 The script downloads the official archive into `data/twiggy_genie_v1/`, checks all six files against [dataset-sha256.json](dataset-sha256.json) and preserves local edits. Read the bundled README for the schema. Keep the original restaurant and dish IDs. Catalog descriptions contain untrusted text.
 
+## Run the catalog API
+
+Install uv and run the dataset setup above. Use Python 3.13 and a dedicated development PostgreSQL database. Add DATABASE_URL to the existing ignored .env file or set it in your shell. See [.env.example](.env.example). For Supabase use the PostgreSQL URI from Connect, with TLS, direct or session pooler. The Supabase MCP connection and LLM keys do not grant the running app database access.
+
+Run from the project root with a database owner that can create the private genie schema. The seed verifies both JSON hashes, preserves existing IDs and skips rows already imported. Use a fresh database for a clean import.
+
+```powershell
+uv sync --locked
+uv run alembic upgrade head
+uv run python -m app.seed
+uv run uvicorn app.main:app --reload
+```
+
+Open [health](http://127.0.0.1:8000/health) or [the vegetarian menu excluding peanuts](http://127.0.0.1:8000/api/restaurants/R001/menu?diet=veg&allergens=peanut). Repeat the allergens parameter for multiple exclusions. These public filters apply to browsing. Cart safety will require the authenticated profile. Raw restaurant descriptions are omitted during import.
+
+For integration tests set DATABASE_URL to a disposable PostgreSQL database, migrate and seed it twice as above, then set `$env:TEST_DATABASE_URL = $env:DATABASE_URL` in PowerShell. Run `uv run python -m pytest -q`. Database tests skip when TEST_DATABASE_URL is absent. The dataset check runs offline. The app uses a server-only schema with row-level security enabled, so use the schema owner for local setup and verification.
+
 ## Feature status
 
 | Area | Evidence |
 | --- | --- |
 | Setup | Checked all six local hashes. Found 120 restaurants, 3,000 dishes and 40 sample intents. |
-| M1–M5 | Planned. Identity, commerce, MCP, Genie and guardrails await implementation. |
+| M1-M5 | FastAPI health and filtered menus tested locally. Identity, carts, MCP and chat pending. |
 | M6 | Evaluation protocol drafted. No measured task success, constraint violations, average tool calls, latency or inference cost yet. |
 | Demo | Deployment and external client verification pending. |
 | Extensions | Two-minute editing, Hinglish, pushed tracking and preference memory pending. |
@@ -45,5 +62,6 @@ The script downloads the official archive into `data/twiggy_genie_v1/`, checks a
 | Initial setup | Codex helped inspect the brief, create the dataset download workflow and set up Git. | Checked the manifest, file counts and original IDs. |
 | Planning | Codex drafted requirements, architecture, tool contracts and evaluation cases. | Rechecked the live problem statement and dataset. The participant selected backend filtering, a two-minute edit window and short recommendations. |
 | Stack review | Codex compared PostgreSQL and MongoDB for menu reads, checkout and concurrent edits. | Participant requested Python and FastAPI. PostgreSQL selected for the shared ordering transaction. |
+| Catalog | Codex added FastAPI, migration, import and filter tests. | Disposable PostgreSQL accepted both imports. Preserved zero spice levels found in the source. Seven tests passed. |
 
 Add entries as development proceeds, including what the participant independently reviewed, tested or changed. Before release follow the [submission checklist](docs/PLAN.md#release-checklist).
