@@ -1,14 +1,16 @@
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from sqlalchemy import text
 
 from app.db import engine
 
-Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
-Allergen = Literal["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"]
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.identity import Allergen, Diet, Failure, router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,6 +24,25 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 
+
+app.include_router(router)
+
+
+@app.exception_handler(Failure)
+async def failure(request, exc):
+    return JSONResponse({"error": {"code": exc.code, "message": exc.message}}, exc.status)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    if any(error["type"] == "json_invalid" for error in exc.errors()):
+        return await failure(request, Failure(400, "INVALID_JSON", "Expected JSON."))
+    return await failure(request, Failure(422, "INVALID_PROFILE", "Check the submitted fields."))
+
+
+@app.exception_handler(SQLAlchemyError)
+async def unavailable(request, exc):
+    return await failure(request, Failure(503, "UNAVAILABLE", "Database unavailable."))
 
 @app.get("/health")
 def health(request: Request):

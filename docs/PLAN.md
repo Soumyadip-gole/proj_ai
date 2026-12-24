@@ -7,8 +7,9 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] Repository initialized and six source files verified against the manifest.
 - [x] Judge contract, design choices, acceptance cases and release gates recorded.
 - [x] B1 catalog slice. Python 3.13, FastAPI and PostgreSQL. Migrated a disposable PostgreSQL instance, seeded twice (120 restaurants, 3,000 dishes each time), verified seven tests including diet, allergens and injection projection. See [run instructions](../README.md#run-the-catalog-api).
-- [ ] **Next: finish B1.** Reproduce the catalog tests, then write the identity isolation test below. Verify hosted Supabase access in parallel. Complete web auth and profile ownership, check hosting and model quota.
+- [ ] **Next: verify hosted B1 when available. Continue B2 locally with tests/test_commerce.py.**
 
+Local B1 verified on disposable PostgreSQL. Six hashes matched, imports twice, seven baseline tests and 30 catalog, identity and provider tests passed. Provider calls used fixtures. No active hosted target verified. Run uv run python -m pytest -q with TEST_DATABASE_URL set.
 ## Resume B1 without chat history
 
 At the catalog checkpoint the local branch included four commits beyond the original remote setup. Verify the current upstream before choosing a checkout. No cloud deployment or hosted migration has been verified. The disposable database used for the original seven-test run was stopped. Use a new disposable instance for repeatable tests. The ignored .env contained Gemini and Groq settings only at that checkpoint. Check variable presence without displaying values. The local Supabase connector configuration does not prove project access. Confirm the intended project and session before changing hosted data.

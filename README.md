@@ -67,3 +67,19 @@ For integration tests set DATABASE_URL to a disposable PostgreSQL database, migr
 | Catalog | Codex added FastAPI, migration, import and filter tests. | Disposable PostgreSQL accepted both imports. Preserved zero spice levels found in the source. Seven tests passed. |
 
 Add entries as development proceeds, including what the participant independently reviewed, tested or changed. Before release follow the [submission checklist](docs/PLAN.md#release-checklist).
+
+
+## Local identity
+
+Apply Alembic head first. For a simulated user run this in PowerShell. Each request creates an independent profile. The opaque bearer expires after one hour. The creation limit is 120 requests per client IP per minute.
+
+```powershell
+$body = '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
+$judge = Invoke-RestMethod http://127.0.0.1:8000/api/eval/token -Method Post -ContentType application/json -Body $body
+```
+
+For browser sessions set APP_ORIGIN to the exact HTTPS origin. In the intended Supabase dashboard enable email authentication, configure the confirmation redirect to your application and copy Project URL and publishable key into the ignored .env as SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Set DATABASE_URL separately from Connect. The backend verifies credentials, revokes the temporary provider session and issues a one-hour secure cookie. Confirm email before login if required.
+
+| Session | AI contribution | Evidence |
+| --- | --- | --- |
+| Identity | Codex implemented profile isolation and the Supabase adapter. | Real PostgreSQL and mocked provider tests, live auth pending. |
