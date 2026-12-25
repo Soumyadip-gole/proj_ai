@@ -175,10 +175,25 @@ def authenticate(data: Credentials, request: Request, response: Response):
             INSERT INTO genie.users (provider_id) VALUES (:principal)
             ON CONFLICT (provider_id) DO UPDATE SET provider_id=excluded.provider_id RETURNING id
         """), {"principal": principal})
-        revoke(conn, request)
-        token = issue(conn, owner, "web")
-        response.set_cookie("session", token, secure=True, httponly=True, samesite="strict", max_age=3600)
-        return {"profile": profile_for(conn, owner)}
+        return start_session(conn, request, response, owner)
+
+
+def start_session(conn, request, response, owner):
+    revoke(conn, request)
+    token = issue(conn, owner, "web")
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie("session", token, secure=True, httponly=True, samesite="strict", max_age=3600)
+    return {"profile": profile_for(conn, owner)}
+
+
+@router.post("/auth/demo", dependencies=[Depends(same_origin)])
+def demo(request: Request, response: Response):
+    """Create a separate simulated customer. Never look up an existing account."""
+    with request.app.state.db.begin() as conn:
+        limit(conn, request)
+        owner = conn.scalar(text("INSERT INTO genie.users DEFAULT VALUES RETURNING id"))
+        save_profile(conn, owner, Profile(city="Bengaluru", diet="nonveg", allergens=[]))
+        return start_session(conn, request, response, owner)
 
 
 def revoke(conn, request):

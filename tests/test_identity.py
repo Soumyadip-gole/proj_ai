@@ -77,3 +77,23 @@ def test_aliases_and_omitted_budget(client):
         assert saved["allergens"] == ["peanut", "tree_nut"]
         assert saved["budget"] is None
         assert saved["lat"] and saved["lng"]
+
+def test_demo_starts_fresh_and_never_reuses_a_profile(client, monkeypatch):
+    monkeypatch.setenv("APP_ORIGIN", "https://testserver")
+    client.base_url = "https://testserver"
+    assert client.post("/api/auth/demo", json={}).status_code == 403
+    client.headers["Origin"] = "https://testserver"
+    first = client.post("/api/auth/demo", json={})
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "no-store"
+    assert first.json()["profile"]["city"] == "Bengaluru"
+    session = client.cookies["session"]
+    assert client.get("/api/orders").json() == {"orders": []}
+    changed = PROFILE | {"city": "Pune", "version": first.json()["profile"]["version"],
+                         "address": "Demo Road", "lat": 18.52, "lng": 73.85}
+    assert client.patch("/api/profile", json=changed).status_code == 200
+    assert client.post("/api/auth/demo", json={}).json()["profile"]["city"] == "Bengaluru"
+    assert client.cookies["session"] != session
+    assert client.get("/api/profile", headers={"Cookie": "session=" + session}).status_code == 401
+    assert client.post("/api/auth/logout", json={}).status_code == 200
+    assert client.get("/api/profile").status_code == 401

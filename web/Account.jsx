@@ -99,6 +99,15 @@ export function Account({ signedIn, run, busy }) {
           <button className="primary" disabled={busy}>
             {signup ? 'Create account' : 'Sign in'} <ArrowRight />
           </button>
+          {!signup && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => run(async () => signedIn((await api('auth/demo', {})).profile))}
+            >
+              Try demo without email
+            </button>
+          )}
           <div className="join">
             {signup ? 'Already have an account?' : 'New to Twiggy Genie?'}{' '}
             <button

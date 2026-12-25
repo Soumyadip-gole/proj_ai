@@ -314,6 +314,9 @@ function Kitchen({ profile, settings, logout, run, busy }) {
                 {messages.map((event, i) => (
                   <article key={i} className={event.user ? 'mine' : 'reply'}>
                     {event.tool && <small>{event.tool.replaceAll('_', ' ')}</small>}
+                    {event.usage?.model && !['local', 'unavailable'].includes(event.usage.model) && (
+                      <small>Meal search · {event.usage.model.split('/').slice(1).join('/')}</small>
+                    )}
                     {event.user || event.message}
                     {!event.pending_action_id && event.result && (
                       <>
