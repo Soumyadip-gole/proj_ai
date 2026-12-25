@@ -216,3 +216,29 @@ def test_under_is_a_unit_price_and_not_an_order_limit(actor):
     assert turn(db, owner, "unit", "c", "make it two")[-1]["cart"]["total"] == 686
     turn(db, owner, "strict", "d", "veg under 343")
     assert turn(db, owner, "strict", "e", "add D0001 1")[-1]["stage"] == "refuse"
+
+
+@pytest.mark.parametrize("request_text,query,cuisine,expected", [
+    ("non veg meal under 500", "", "non-vegetarian", {}),
+    ("veg dinner without dairy under 350", "dinner", "vegetarian", {}),
+    ("jain food, gluten free", "food", "Jain", {}),
+    ("spicy lunch within 30 minutes", "spicy", "", {}),
+    ("find something tasty", "falafel", "Street Food", {"query": "falafel", "cuisine": "Street Food"}),
+])
+def test_planner_filters_are_menu_fields(request_text, query, cuisine, expected, monkeypatch):
+    from app import genie
+    monkeypatch.setenv("GENIE_MODEL", "stub")
+    plan = {"action": "search", "query": query, "cuisine": cuisine}
+    monkeypatch.setattr(genie.inference, "plan", lambda words: (plan, {"model": "stub"}))
+    calls = []
+
+    def search(name, **arguments):
+        assert name == "search_restaurants"
+        calls.append(arguments)
+        return {"restaurants": [], "relaxations": {}}
+
+    genie.discover({"diet": "nonveg"}, request_text, search)
+    assert len(calls) == 1
+    assert {k: v for k, v in calls[0].items() if k in ("query", "cuisine")} == expected
+    if "non veg" in request_text:
+        assert calls[0]["constraints"] == {"nonveg_only": True, "max_price": 499}

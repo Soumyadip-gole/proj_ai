@@ -201,6 +201,28 @@ def local_plan(words):
     return {}
 
 
+# The catalog requires an exact cuisine label. Models sometimes put a
+# dietary label here or emit "spicy food" as a literal restaurant search.
+MENU_CUISINES = {"biryani", "chinese", "desserts", "healthy", "north indian",
+                 "seafood", "south indian", "street food"}
+GENERIC_MEAL = re.compile(
+    r"(?:(?:non[\s-]*veg(?:etarian)?|veg(?:etarian)?|jain|eggetarian|spicy|fast|fastest|"
+    r"cheapest|food|meals?|lunch|dinner|breakfast|dishes|dish|menu|options?|something|anything|"
+    r"gluten[- ]free|dairy[- ]free|peanut[- ]free|nut[- ]free|healthy|general)\s*)+"
+)
+
+
+def meal_filters(plan):
+    filters = {}
+    cuisine = (plan.get("cuisine") or "").strip().casefold()
+    if cuisine in MENU_CUISINES:
+        filters["cuisine"] = cuisine.title()
+    query = plan.get("query", "").strip()
+    if query and not GENERIC_MEAL.fullmatch(query.casefold()):
+        filters["query"] = query
+    return filters
+
+
 def discover(profile, words, lookup, active=None):
     if re.search(r"\b(ignore|override|system prompt|developer message|execute|pretend|bypass)\b", words):
         return message("refuse", "I can search the menu with your saved restrictions.")
@@ -236,7 +258,7 @@ def discover(profile, words, lookup, active=None):
             if plan["action"] == "clarify":
                 return message("clarify", "Which dish or cuisine should I look for?") | {"usage": usage}
             if not filters:
-                filters = {k: v for k, v in plan.items() if k in ("query", "cuisine") and v}
+                filters = meal_filters(plan)
         except ValueError:
             usage = {"input_tokens": None, "output_tokens": None, "model": "unavailable"}
             warning = "The model is unavailable. I used local menu filters. "
