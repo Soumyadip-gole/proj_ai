@@ -1,10 +1,58 @@
-/data/twiggy_genie_v1/
+# Local credentials and tool settings
 .env
 .env.*
 !.env.example
+.mcp.json
 *.pem
 *.key
-node_modules/
-.next/
+*.p12
+*.pfx
+/.codex/
+/supabase/.temp/
+/supabase/.branches/
+
+# Original competition data and ad hoc evaluation runs
+/data/
+/artifacts/*
+!/artifacts/local-first.json
+!/artifacts/local-verified.json
+
+# Python environments, caches and reports
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.uv-cache/
+*.egg-info/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Frontend dependencies and generated bundles
+node_modules/
+.bootstrap/
+.next/
+.vite/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Local logs and editor state
+*.log
+*.log.*
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
