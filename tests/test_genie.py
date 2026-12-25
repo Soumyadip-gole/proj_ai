@@ -116,3 +116,103 @@ def test_no_instruction_can_mutate_or_invent_an_order(actor, monkeypatch):
     assert "attacker" not in str(result)
     with db.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM genie.orders WHERE owner=:owner"), {"owner": owner}) == 0
+
+def test_explicit_nonveg_under_500_through_chat(server, monkeypatch):
+    """A broad saved preference and a specific request must stay distinct."""
+    from app.genie import turn
+    monkeypatch.setenv("MCP_BASE_URL", server + "/mcp")
+    monkeypatch.setenv("GENIE_MODEL", "local")
+    db = app.state.db
+    token = issue(server, diet="nonveg", allergens=[])["Authorization"].split()[1]
+    with db.connect() as conn:
+        owner = resolve(conn, token, "eval")
+    conversation = str(uuid4())
+
+    def ask(words):
+        return turn(db, owner, conversation, str(uuid4()), words)[-1]
+
+    for words in ("non veg mean under 500", "non-vegetarian meal under ₹500", "nonveg meal below 500"):
+        reply = ask(words)
+        dishes = [pick["dish"] for pick in reply["result"]["picks"]]
+        assert dishes and all(d["veg_type"] == "nonveg" and d["price"] < 500 for d in dishes)
+        assert "non-veg" in reply["message"].lower() and "500" in reply["message"]
+    assert ask("add D0001 1")["stage"] == "refuse"
+    assert ask("view cart")["cart"]["items"] == []
+    assert ask("add D0002 1")["cart"]["total"] == 286
+
+
+@pytest.mark.parametrize("utterance,expected", [
+    ("Hi!", "Genie"), ("hello, who are you?", "Genie"), ("What can you do?", "order"),
+    ("How do I order?", "cart"), ("What is my order status?", "Orders"),
+    ("Thanks!", "welcome"), ("What is the weather?", "order"),
+])
+def test_bounded_small_talk(utterance, expected, monkeypatch):
+    from app import genie
+    monkeypatch.setenv("GENIE_MODEL", "local")
+    def unexpected(*args, **kwargs):
+        pytest.fail("A social turn should never trigger tools")
+
+    result = genie.discover({}, utterance.casefold().strip(" .!?"), unexpected,
+                            {"diet": "veg", "max_total": 499})
+    assert expected.casefold() in result["message"].casefold()
+    assert "result" not in result and "pending_action_id" not in result
+
+
+def test_saved_diet_still_wins(actor):
+    from app.genie import turn
+    db, owner = actor
+    result = turn(db, owner, "conflict", "1", "non veg under 500")[-1]
+    assert result["stage"] == "refuse" and "profile" in result["message"].lower()
+    assert not result.get("result", {}).get("picks")
+
+def test_add_button_keeps_chat_limit_and_stale_cart_can_be_cleared(actor):
+    from app.identity import issue as mint
+    import httpx
+    import os
+
+    db, owner = actor
+    with db.begin() as conn:
+        session = mint(conn, owner, "web")
+    with httpx.Client(base_url=os.environ["MCP_BASE_URL"].removesuffix("/mcp"),
+                      headers={"Origin": "https://genie.example"}, trust_env=False,
+                      cookies={"session": session}) as client:
+        context = {"conversation_id": "meal"}
+        result = client.post("/api/chat", json=context | dict(turn_id="1", text="veg under 500 for the whole order"))
+        assert "D000" in result.text or "picks" in result.text
+        def tool(name, **args):
+            return client.post("/api/tools/" + name, json=args)
+        menu = tool("search_restaurants", **context)
+        assert menu.status_code == 200
+        assert menu.json()["picks"]
+        assert all(pick["dish"]["price"] < 500 for pick in menu.json()["picks"])
+        add = tool("add_to_cart", dish_id="D0001", quantity=1, **context)
+        assert add.status_code == 200, add.text
+        version = add.json()["version"]
+        changes = dict(cart_version=version, items=[dict(dish_id="D0001", quantity=2)])
+        assert tool("update_cart", **changes).status_code == 409
+        assert tool("view_cart").json()["total"] == 343
+        with db.begin() as conn:
+            conn.execute(text("UPDATE genie.profiles SET city='Pune',version=version+1 WHERE owner=:owner"),
+                         dict(owner=owner))
+        blocked = tool("view_cart").json()
+        assert blocked["blocked"] and blocked["version"] == version
+        assert client.get("/api/orders").status_code == 200
+        assert tool("update_cart", cart_version=version, items=[]).json()["total"] == 0
+
+
+def test_under_is_a_unit_price_and_not_an_order_limit(actor):
+    from app.genie import turn, parse_constraints
+    db, owner = actor
+    assert parse_constraints("under ₹500") == {"max_price": 499}
+    assert parse_constraints("under 30 minutes") == {"max_eta_minutes": 30}
+    assert parse_constraints("within 20 mins under ₹500") == {"max_price": 499, "max_eta_minutes": 20}
+    assert parse_constraints("under 500 each, total under 800") == {"max_price": 499, "max_total": 799}
+    assert parse_constraints("under 500") == {"max_price": 499}
+    assert parse_constraints("total under 500") == {"max_total": 499}
+    assert parse_constraints("up to 500 per dish") == {"max_price": 500}
+    assert parse_constraints("budget 500") == {"max_total": 500}
+    turn(db, owner, "unit", "a", "veg under 344")
+    assert turn(db, owner, "unit", "b", "add D0001 1")[-1]["cart"]["total"] == 343
+    assert turn(db, owner, "unit", "c", "make it two")[-1]["cart"]["total"] == 686
+    turn(db, owner, "strict", "d", "veg under 343")
+    assert turn(db, owner, "strict", "e", "add D0001 1")[-1]["stage"] == "refuse"

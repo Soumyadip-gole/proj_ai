@@ -86,7 +86,7 @@ function App() {
 }
 
 function Kitchen({ profile, settings, logout, run, busy }) {
-  const [conversation] = useState(() => crypto.randomUUID())
+  const [conversation, setConversation] = useState(() => crypto.randomUUID())
   const [cart, setCart] = useState(null)
   const [history, setHistory] = useState([])
   const [view, setView] = useState('chat')
@@ -97,6 +97,14 @@ function Kitchen({ profile, settings, logout, run, busy }) {
   const [query, setQuery] = useState(null)
   const [text, setText] = useState('')
   const end = useRef(null)
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 761px)')
+    function showKitchen() {
+      if (desktop.matches) setView((current) => (current === 'cart' ? 'chat' : current))
+    }
+    desktop.addEventListener('change', showKitchen)
+    return () => desktop.removeEventListener('change', showKitchen)
+  }, [])
 
   const refresh = async () => {
     const [snapshot, records] = await Promise.all([tool('view_cart'), api('orders')])
@@ -113,7 +121,21 @@ function Kitchen({ profile, settings, logout, run, busy }) {
     if (view === 'chat' && messages.length) end.current?.scrollIntoView({ block: 'end' })
   }, [messages, view, pending])
 
+  function newChat() {
+    setConversation(crypto.randomUUID())
+    setPending(null)
+    setMessages([])
+    setText('')
+    setSearch('')
+    setQuery(null)
+    setView('chat')
+    run(async () => setBrowse(await tool('search_restaurants')))
+  }
+
   function receive(event) {
+    if (event.tool === 'place_order' && event.result?.order_id) {
+      setConversation(crypto.randomUUID())
+    }
     if (event.cart) setCart(event.cart)
     if (event.pending_action_id) setPending(event)
     if (event.message || event.tool || event.result) {
@@ -121,13 +143,13 @@ function Kitchen({ profile, settings, logout, run, busy }) {
     }
   }
 
-  function send(message) {
+  function send(message, display = message) {
     if (!message.trim()) return
     run(async () => {
       setView('chat')
       setPending(null)
       setText('')
-      setMessages((previous) => [...previous, { user: message }])
+      setMessages((previous) => [...previous, { user: display }])
       await chat(
         { conversation_id: conversation, turn_id: crypto.randomUUID(), text: message },
         receive,
@@ -138,12 +160,12 @@ function Kitchen({ profile, settings, logout, run, busy }) {
 
   function approve(approved) {
     run(async () => {
+      setPending(null)
       const answer = await api('approvals', {
         pending_action_id: pending.pending_action_id,
         event_id: crypto.randomUUID(),
         approved,
       })
-      setPending(null)
       for (const event of Array.isArray(answer) ? answer : [answer]) receive(event)
       await refresh()
     })
@@ -152,15 +174,17 @@ function Kitchen({ profile, settings, logout, run, busy }) {
   function find(args = {}) {
     run(async () => {
       setView('menu')
-      const result = await tool(args.restaurant_id ? 'get_menu' : 'search_restaurants', args)
+      const result = await tool(args.restaurant_id ? 'get_menu' : 'search_restaurants', {
+        ...args, conversation_id: conversation,
+      })
       setQuery(args)
       setBrowse(result)
     })
   }
   function change(name, data) {
     run(async () => {
-      const updated = await tool(name, data)
       setPending(null)
+      const updated = await tool(name, { ...data, conversation_id: conversation })
       setCart(updated)
     })
   }
@@ -213,7 +237,8 @@ function Kitchen({ profile, settings, logout, run, busy }) {
               <Sparkles />
               Ask Genie
             </button>
-            <button aria-pressed={view === 'menu'} onClick={() => setView('menu')}>
+            <button aria-pressed={view === 'menu'} disabled={busy}
+              onClick={() => messages.length ? find() : setView('menu')}>
               <Search />
               Browse
             </button>
@@ -259,6 +284,9 @@ function Kitchen({ profile, settings, logout, run, busy }) {
                 <div className="intro">
                   <h1>What are you craving?</h1>
                   <button onClick={settings}>Edit preferences</button>
+                  {messages.length > 0 && (
+                    <button disabled={busy} onClick={newChat}>New chat</button>
+                  )}
                   <p>
                     {diets[profile.diet]}
                     {profile.budget
@@ -342,6 +370,7 @@ function Kitchen({ profile, settings, logout, run, busy }) {
             busy={busy}
             review={() => send('checkout')}
             profile={profile}
+            clear={() => change('update_cart', { cart_version: cart.version, items: [] })}
             refresh={() => run(refresh)}
           />
         </aside>

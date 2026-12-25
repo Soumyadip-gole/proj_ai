@@ -11,6 +11,7 @@ Use this file as the handoff. A box means the check has evidence. The [requireme
 - [x] B2/B3 local checkout, Streamable HTTP with the official client and two-minute edits. B4 browser sign-up, checkout, edit and cancellation ran with a local identity stub.
 - [x] Owner-only order delivery. Transactional PostgreSQL notifications wake the live Orders screen. The test suite covers a rollback, a second owner, cancellation, session revocation and offline recovery.
 - [x] Local planner replay: 40/40 with 0 affected cases, 17 requests without a match and 5 simulated receipts. See [artifact](../artifacts/local-verified.json). Run provider scoring separately after quota review.
+- [x] Reproduced the non-veg parsing failure. Tested the chat, price per serving, explicit total and menu buttons. Rebuilt React, passed 113 Python tests and replayed 40/40 official sample cases with the local planner on disposable PostgreSQL. Codex in-app browser verified simulated ordering, edits in both directions, tracking, cancellation and sign-out with stub Auth. Direct API and MCP checks covered fresh judge profiles, all 11 tool schemas and cross-account denial.
 - [ ] **Next: confirm one email sign-up and sign-in in a fresh browser at http://localhost:3000.** The hosted Auth settings endpoint accepted the publishable key, and email confirmation is enabled. Keep provider tests on fixtures. Ask for target approval before any new hosted writes or deployment.
 
 ## Resume the local build

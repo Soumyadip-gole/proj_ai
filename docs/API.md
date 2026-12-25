@@ -44,7 +44,7 @@ Each row describes a typed input object and a typed success result. A question m
 
 ### Request restrictions across tools
 
-Use an optional constraints object on search, menu and cart mutations for diet narrowing, extra allergens, total limit and requested ETA. Persist active cart restrictions through successive edits. Save a change in an order-specific limit only on a user action. A client that only supplies dish_id still receives every saved profile check. Provide an optional budget_review_id on preview_order for a previously quoted overrun. Do not expose a bypass switch.
+Use an optional constraints object on search, menu and cart mutations for diet narrowing, extra allergens, per-dish price, order limit and requested ETA. An explicit non-veg request sets nonveg_only to true. The nonveg profile alone allows every category. For “under ₹500” set max_price to 499 and compare against each unit price regardless of quantity. An explicit “under ₹500 total” sets max_total to 499. Saved profile budgets apply to the checkout total and require separate consent for an overrun. Persist active cart restrictions through successive edits. Save a change in an order-specific limit only on a user action. A client that only supplies dish_id still receives every saved profile check. Provide an optional budget_review_id on preview_order for a previously quoted overrun. Do not expose a bypass switch.
 
 ### Typical judge session
 

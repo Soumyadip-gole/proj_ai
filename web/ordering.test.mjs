@@ -66,7 +66,10 @@ test('mobile checkout requires separate presses for both approvals', async (t) =
       '/api/tools/view_cart': basket,
       '/api/orders': { orders: [] },
     }
-    if (path === '/api/tools/add_to_cart') data[path] = basket = cart
+    if (path === '/api/tools/add_to_cart') {
+      assert.ok(req.postDataJSON().conversation_id)
+      data[path] = basket = cart
+    }
     if (path === '/api/approvals') {
       approvals.push(req.postDataJSON())
       data[path] =
@@ -126,7 +129,8 @@ test('order additions come from the same menu and can be declined', async (t) =>
         stage: 'edit',
         pending_action_id: 'changes',
         message: 'Review your edit',
-        result: { previous_total: 250, total: 340, difference: 90, lines: order.items },
+        result: { previous_total: 250, total: 340, difference: 90, lines: order.items,
+                  previous_lines: [{ ...order.items[0], name: 'Original dish' }] },
       }
       return route.fulfill({
         contentType: 'text/event-stream',
@@ -158,6 +162,9 @@ test('order additions come from the same menu and can be declined', async (t) =>
   await click('Orders')
   await click('Add another dish')
   await click('Add Lassi to order')
+  await page.getByText('Original dish').first().waitFor()
+  await page.getByText('Add Lassi to my order.').waitFor()
+  assert.equal(await page.getByText('edit O123 D0002 1').count(), 0)
   await click('Decline')
   await page.getByText('Changes declined').waitFor()
   assert.deepEqual(

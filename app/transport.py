@@ -30,9 +30,11 @@ class Input(BaseModel):
 
 
 class Constraints(Input):
+    nonveg_only: Literal[True] | None = None
     diet: Diet | None = None
     allergens: list[Allergen] | None = Field(None, max_length=20)
     max_eta_minutes: Amount | None = None
+    max_price: Amount | None = None
     max_total: Amount | None = None
 
 
@@ -143,6 +145,7 @@ class Line(BaseModel):
 
 
 class Cart(BaseModel):
+    blocked: str | None = None
     version: int
     restaurant_id: str | None
     items: list[Line]

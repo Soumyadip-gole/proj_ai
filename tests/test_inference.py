@@ -91,3 +91,16 @@ def test_current_models(requests, monkeypatch, choice):
     monkeypatch.setenv("GENIE_MODEL", choice)
     assert inference.plan("two biryanis")[0] == ARGS
     assert len(requests) == 1
+
+@pytest.mark.parametrize("model", MODELS)
+def test_real_system_instruction(requests, monkeypatch, model):
+    monkeypatch.setenv("GENIE_MODEL", model)
+    inference.plan("hello")
+    body = json.loads(requests[0].content)
+    if model.startswith("groq"):
+        assert body["messages"][0]["role"] == "system"
+        prompt = body["messages"][0]["content"]
+    else:
+        prompt = body["systemInstruction"]["parts"][0]["text"]
+    assert "Genie" in prompt and "non veg" in prompt and "greeting" in prompt
+    assert "hello" not in prompt

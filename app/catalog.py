@@ -51,11 +51,13 @@ def _restrictions(profile, constraints, exclusions=()):
     return diets, excluded
 
 
-def _conflict(row, diets, excluded):
+def _conflict(row, diets, excluded, constraints):
     if row["allergens"] is None or not set(row["allergens"]).issubset(get_args(Allergen)):
         return "INVALID_RESTRICTION"
     if row["veg_type"] not in ("veg", "egg", "nonveg"):
         return "INVALID_RESTRICTION"
+    if constraints.get("nonveg_only") and row["veg_type"] != "nonveg":
+        return "DIET_CONFLICT"
     if ("jain" in diets and not row["jain_friendly"]
             or row["veg_type"] == "egg" and diets & {"veg", "jain"}
             or row["veg_type"] == "nonveg" and diets != {"nonveg"}):
@@ -86,10 +88,12 @@ def eligible_lines(conn, profile, quantities, constraints):
     for row in rows:
         if not row["is_open"]:
             raise ValueError("RESTAURANT_CLOSED")
-        error = _conflict(row, diets, excluded)
+        error = _conflict(row, diets, excluded, constraints)
         if error:
             raise ValueError(error)
         dish = _dish(row, profile)
+        if constraints.get("max_price") is not None and dish["price"] > constraints["max_price"]:
+            raise ValueError("PRICE_CONFLICT")
         if constraints.get("max_eta_minutes") is not None and dish["eta_minutes"] > constraints["max_eta_minutes"]:
             raise ValueError("ETA_CONFLICT")
         lines.append(dict(dish, quantity=quantities[row["dish_id"]]))
@@ -136,6 +140,8 @@ def _browse(conn, profile, restaurant_id, *, query="", cuisine="", veg=None, max
             min_rating=None, max_eta_minutes=None, exclusions=None, sort="best",
             cursor=None, limit=10, constraints=None):
     constraints = constraints or {}
+    if constraints.get("max_price") is not None:
+        max_price = min(constraints["max_price"], max_price or float("inf"))
     diets, excluded = _restrictions(profile, constraints, exclusions or [])
     rows = _rows(conn, profile, restaurant_id)
     if restaurant_id is not None and not rows:
@@ -148,7 +154,7 @@ def _browse(conn, profile, restaurant_id, *, query="", cuisine="", veg=None, max
     for row in rows:
         if not restaurant_id and not row["is_open"]:
             continue
-        if _conflict(row, diets, excluded):
+        if _conflict(row, diets, excluded, constraints):
             continue
         if veg is not None and veg != (row["veg_type"] == "veg"):
             continue

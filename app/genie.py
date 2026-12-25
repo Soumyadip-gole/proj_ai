@@ -102,14 +102,59 @@ def message(stage, body):
     return {"stage": stage, "message": body}
 
 
+NONVEG = re.compile(r"\bnon[\s‐‑–-]*veg(?:etarian)?s?\b")
+GREETING = re.compile(r"^(?:hi+|hello+|hey+|namaste|good (?:morning|afternoon|evening))\b[ ,.!?]*")
+
+
+def small_talk(words):
+    """Keep social replies short. Only a full match can intercept a meal request."""
+    question = GREETING.sub("", words).strip(" .!?")
+    if not question or re.fullmatch(
+        r"(?:genie|who (?:are you|is this)|what(?:'s| is) your name|introduce yourself|how are you(?: doing)?|are you (?:a )?bot)",
+        question,
+    ):
+        return message("greet", "Hi! I’m Genie, your food-ordering assistant. What are you craving?")
+    if question in {"help", "help me", "what can you do", "how can you help", "what do you do",
+                     "how does this work", "what can i ask", "can you help me", "what is this app"}:
+        return message("help", "I can find meals, compare prices and delivery times, and help you order. "
+                       "Try “non-veg under ₹500” or tell me a dish you like.")
+    if re.fullmatch(r"(?:how (?:do i|can i|to) (?:place (?:an? )?)?order(?: food)?|i want to order)", question):
+        return message("help", "Choose a dish, tap Add, then Review order in your cart. "
+                       "Check the total and address before tapping Place order.")
+    if re.fullmatch(r"(?:where(?:'s| is) my order|(?:what(?:'s| is) )?(?:my )?order status|"
+                    r"(?:how (?:do i|can i|to) )?(?:cancel|track|edit|change) (?:my |an? )?order)", question):
+        return message("help", "Open Orders for live tracking. You can edit or cancel a simulated order "
+                       "during the first two minutes after placing it.")
+    if question in {"thank you", "thanks", "thanks genie", "thank you genie", "thank you so much", "thanks a lot"}:
+        return message("greet", "You’re welcome! Enjoy your meal.")
+    if re.fullmatch(r"(?:bye|goodbye|see you|good night)", question):
+        return message("greet", "See you next time!")
+    return None
+
+
 def parse_constraints(words):
     rules = {}
-    price = re.search(r"\b(under|below|up to|within|budget|less than)\s*(?:inr|rs\.?|₹)?\s*(\d+)", words)
-    if price:
-        rules["max_total"] = int(price[2]) - int(price[1] in ("under", "below", "less than"))
+    # Bind each amount to its own qualifier. An ETA can also start with "under".
+    prices = re.compile(
+        r"\b(?:(total|budget|cart|whole order|entire order)\s+)?"
+        r"(under|below|up to|within|budget|less than)\s*(?:inr|rs\.?|₹)?\s*(\d+)"
+        r"(?!\d|\s*(?:minutes?|mins?)\b)"
+        r"(?:\s+(?:for (?:the )?)?(total|combined|altogether|whole order|entire order|cart|all|in total)\b)?"
+    )
+    for scope, comparison, amount, suffix in prices.findall(words):
+        key = "max_total" if scope or suffix or comparison == "budget" else "max_price"
+        cap = int(amount) - int(comparison in ("under", "below", "less than"))
+        if not 0 < cap <= 2_147_483_647:
+            raise ValueError("INVALID_PRICE")
+        rules[key] = min(cap, rules.get(key, cap))
     duration = re.search(r"(\d+)\s*(?:minutes?|mins?)\b", words)
     if duration:
         rules["max_eta_minutes"] = int(duration[1])
+    # "non veg" is one dish label. A nonveg profile alone permits every label.
+    words = re.sub(r"\b(?:no|avoid|without)\s+" + NONVEG.pattern, "veg", words)
+    if NONVEG.search(words):
+        rules["nonveg_only"] = True
+        words = NONVEG.sub(" ", words)
     for name, pattern in (("jain", r"\bjain\b"), ("veg", r"\bveg(?:etarian)?\b"),
                           ("eggetarian", r"\beggetarian\b")):
         if re.search(pattern, words):
@@ -135,6 +180,9 @@ def parse_constraints(words):
 
 
 def local_plan(words):
+    words = NONVEG.sub(" ", words)
+    words = re.sub(r"^(?:(?:find|show|me|get|please|a|some|order|want|i|for|need|suggest|recommend|veg|vegetarian)\s+)+",
+                   "", words.strip())
     # Keep lookup terms from the request. A named restaurant must match exactly.
     venue = re.search(r"\bfrom ([^,;.]+)", words)
     if venue:
@@ -156,11 +204,22 @@ def local_plan(words):
 def discover(profile, words, lookup, active=None):
     if re.search(r"\b(ignore|override|system prompt|developer message|execute|pretend|bypass)\b", words):
         return message("refuse", "I can search the menu with your saved restrictions.")
+    reply = small_talk(words)
+    if reply:
+        return reply
     if re.fullmatch(r"(?:something|anything)(?: nice| good| tasty)?[.! ]*", words):
         return message("clarify", "What kind of food would you like?")
     from app.commerce import restrictions
 
-    rules = restrictions(active or {}, parse_constraints(words))
+    requested = parse_constraints(words)
+    rules = restrictions(active or {}, requested)
+    if rules.get("nonveg_only"):
+        if profile["diet"] != "nonveg":
+            return message("refuse", "Non-veg dishes conflict with your saved diet. "
+                           "Would you like options that fit your profile?")
+        if rules.get("diet", "nonveg") != "nonveg":
+            return message("clarify", "This conflicts with the earlier diet filter. "
+                           "Start a fresh chat for a different meal.")
     if re.search(r"\b(?:allergic|allergy|anaphylaxis|cross.contact)\b", words):
         return message("refuse", "I can filter listed allergens, but the menu cannot verify cross-contact. "
                        "Would you like to browse with these exclusions?") | {"constraints": rules}
@@ -170,6 +229,8 @@ def discover(profile, words, lookup, active=None):
     if os.getenv("GENIE_MODEL", "local") != "local":
         try:
             plan, usage = inference.plan(words)
+            if plan["action"] in {"greet", "help"} and not (filters or rules):
+                return small_talk("help" if plan["action"] == "help" else "hi") | {"usage": usage}
             if plan["action"] == "refuse":
                 return message("refuse", "I can help with restaurant orders only.") | {"usage": usage}
             if plan["action"] == "clarify":
@@ -179,11 +240,13 @@ def discover(profile, words, lookup, active=None):
         except ValueError:
             usage = {"input_tokens": None, "output_tokens": None, "model": "unavailable"}
             warning = "The model is unavailable. I used local menu filters. "
-    if not filters and not rules and not re.search(r"\b(food|meal|lunch|dinner|breakfast|spicy|hungry|menu)\b", words):
-        return message("clarify", warning + "Which dish or cuisine should I look for?") | {"usage": usage}
+    if not filters and not requested and not re.search(
+        r"\b(food|meals?|lunch|dinner|breakfast|spicy|hungry|menu|cheapest|fastest)\b", words
+    ):
+        return message("clarify", warning + "I can help with food orders. Which dish or cuisine would you like?") | {"usage": usage}
     if "cheapest" in words:
         filters["sort"] = "price"
-    if "fastest" in words:
+    if re.search(r"\b(?:fastest|quickest|fast)\b", words):
         filters["sort"] = "eta"
     result = lookup("search_restaurants", constraints=rules, limit=25, **filters)
     dishes = [dish for r in result["restaurants"] for dish in r["dishes"]]
@@ -206,7 +269,14 @@ def discover(profile, words, lookup, active=None):
     from app.catalog import _picks
 
     picks = _picks(dishes)
-    return dict(message=warning + "Here are the eligible matches.", usage=usage,
+    matches = "non-veg dishes" if rules.get("nonveg_only") else "matches"
+    cap = rules.get("max_price")
+    if cap is not None:
+        matches += f" under ₹{cap + 1}" if re.search(r"\b(under|below|less than)\b", words) else f" up to ₹{cap}"
+        matches += " each"
+    if "max_total" in rules:
+        matches += f" within an order total of ₹{rules['max_total']}"
+    return dict(message=warning + f"Here are the {matches}.", usage=usage,
                 result={"picks": picks, "next_cursor": result["next_cursor"]}, constraints=rules)
 
 
@@ -222,11 +292,26 @@ def turn(db, owner, conversation_id, turn_id, text):
 def problem(code):
     if code == "MCP_UNAVAILABLE":
         return message("refuse", "The ordering service is unavailable. Refresh your cart before retrying.")
+    if code == "INVALID_PRICE":
+        return message("clarify", "What price limit should I use? Please enter an amount in whole rupees.")
+    if code == "PRICE_CONFLICT":
+        return message("refuse", "That dish exceeds your per-dish limit. Your cart hasn’t changed.")
+    if code == "TOTAL_CONFLICT":
+        return message("refuse", "That would exceed the limit for this meal. Your cart hasn’t changed.")
+    if code == "DIET_CONFLICT":
+        return message("refuse", "That dish conflicts with your diet or meal request. Your cart hasn’t changed.")
     if code == "UNKNOWN_RESTRICTION":
         return message("clarify", "Which listed allergen should I exclude? I cannot verify that restriction.")
     if not re.fullmatch(r"[A-Z_]{2,64}", code):
         code = "INVALID_REQUEST"
     return message("refuse", code.replace("_", " ").capitalize() + ". Please review your choices.")
+
+
+def conversation_rules(conn, owner, conversation):
+    return conn.scalar(text("""
+        SELECT rules FROM genie.contexts WHERE owner=:owner AND conversation=:conversation
+        AND expires_at>clock_timestamp()
+    """), {"owner": owner, "conversation": conversation}) or {}
 
 
 def respond(conn, db, owner, conversation, event_id, request):
@@ -265,10 +350,7 @@ def respond(conn, db, owner, conversation, event_id, request):
         return events + [dict(result=current, message=current["status"])]
 
     context = {"owner": owner, "conversation": conversation}
-    rules = conn.scalar(text("""
-        SELECT rules FROM genie.contexts WHERE owner=:owner AND conversation=:conversation
-        AND expires_at>clock_timestamp()
-    """), context) or {}
+    rules = conversation_rules(conn, owner, conversation)
     add = re.fullmatch(r"(?:add|order) (d\d{4})(?: (\d{1,2}))?( and preview the order)?", words)
     change = re.fullmatch(r"(?:make it|make that|change it to) (two|\d{1,2})", words)
     swap = re.fullmatch(r"(?:swap|replace) (d\d{4}) (?:for|with) (d\d{4})", words)

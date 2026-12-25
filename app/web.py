@@ -50,10 +50,17 @@ def caller(request):
 def proxy(tool: str, arguments: dict, request: Request):
     if tool not in ("search_restaurants", "get_menu", "view_cart", "track_order", "add_to_cart", "update_cart"):
         raise Failure(403, "APPROVAL_REQUIRED", "Use the order review buttons.")
+    conversation = arguments.pop("conversation_id", None)
+    if conversation is not None and (type(conversation) is not str or not 1 <= len(conversation) <= 128):
+        raise Failure(422, "INVALID_CONVERSATION", "Start a new conversation.")
     with caller(request) as (db, owner):
-        if tool in ("add_to_cart", "update_cart"):
+        changes_cart = tool in ("add_to_cart", "update_cart")
+        if changes_cart or (conversation and tool in ("search_restaurants", "get_menu")):
             with db.begin() as conn:
-                genie.invalidate(conn, owner)
+                if changes_cart:
+                    genie.invalidate(conn, owner)
+                if conversation:
+                    arguments["constraints"] = genie.conversation_rules(conn, owner, conversation)
         return toolclient.invoke(db, owner, tool, **arguments)
 
 

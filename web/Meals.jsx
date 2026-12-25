@@ -126,7 +126,7 @@ function Lines({ items, edit, busy }) {
   ))
 }
 
-export function Cart({ cart, edit, busy, review, profile, refresh }) {
+export function Cart({ cart, edit, busy, review, profile, refresh, clear }) {
   return (
     <>
       <div className="apart">
@@ -138,6 +138,11 @@ export function Cart({ cart, edit, busy, review, profile, refresh }) {
       <p>{profile.address}</p>
       {!cart ? (
         <p>Refresh to load your cart.</p>
+      ) : cart.blocked ? (
+        <div>
+          <p>Your cart no longer matches the menu or your preferences.</p>
+          <button disabled={busy} onClick={clear}>Clear cart</button>
+        </div>
       ) : !cart.items.length ? (
         <div className="empty">
           <ShoppingBag />
@@ -209,6 +214,13 @@ export function Review({ event, result, approve, busy }) {
           {money(Math.abs(result.difference))})
         </p>
       )}
+      {result.previous_lines && (
+        <>
+          <h4>Before</h4>
+          <Lines items={result.previous_lines} />
+          <h4>After</h4>
+        </>
+      )}
       <Lines items={result.lines || result.items || []} />
       {result.total != null && (
         <div className="apart">
@@ -260,7 +272,7 @@ function AddToOrder({ order, busy, send, run }) {
           key={dish.dish_id}
           dish={dish}
           busy={busy || !menu.is_open}
-          add={() => send(['edit', order.order_id, dish.dish_id, 1].join(' '))}
+          add={() => send(['edit', order.order_id, dish.dish_id, 1].join(' '), 'Add ' + dish.name + ' to my order.')}
           forOrder
         />
       ))}
@@ -302,11 +314,11 @@ export function Orders({ orders, setHistory, send, busy, run }) {
           <small>Order {order.order_id}</small>
           <div aria-live="polite"><Review result={order} /></div>
           <div className="suggestions">
-            <button disabled={busy} onClick={() => send('track ' + order.order_id)}>
+            <button disabled={busy} onClick={() => send('track ' + order.order_id, 'Track my order.')}>
               Track order
             </button>
             {order.can_cancel && (
-              <button disabled={busy} onClick={() => send('cancel ' + order.order_id)}>
+              <button disabled={busy} onClick={() => send('cancel ' + order.order_id, 'Cancel my order.')}>
                 Cancel order
               </button>
             )}
@@ -326,7 +338,11 @@ export function Orders({ orders, setHistory, send, busy, run }) {
                   key={item.dish_id}
                   onSubmit={(e) => {
                     e.preventDefault()
-                    send(['edit', order.order_id, item.dish_id, e.target.quantity.value].join(' '))
+                    const quantity = Number(e.target.quantity.value)
+                    const display = quantity
+                      ? 'Change ' + item.name + ' to ' + quantity + ' in my order.'
+                      : 'Remove ' + item.name + ' from my order.'
+                    send(['edit', order.order_id, item.dish_id, quantity].join(' '), display)
                   }}
                 >
                   <label>

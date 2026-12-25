@@ -73,6 +73,12 @@ Stop the app and open a separate terminal for local tests. For integration tests
 Add entries as development proceeds, including what the participant independently reviewed, tested or changed. Before release follow the [submission checklist](docs/PLAN.md#release-checklist).
 
 
+## Reviewer access
+
+The [AI Engineer Build brief](https://indiaaiopen.acciojob.com/aiopen/) specifies independent browser and MCP checks. Automated judges create a fresh customer using the example below. Supply its token to /mcp as a bearer. Email verification applies only to browser signup.
+
+For browser review, use Sign in with a verified demo account. A hosted test login still needs provisioning and an incognito check. For a fresh signup, select Create account, verify the email, then sign in and save preferences. Supabase's [built-in sender](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project team addresses. Test external delivery and the redirect on the final HTTPS origin before inviting reviewers. Keep private account and provider credentials out of Git.
+
 ## Local identity
 
 Apply Alembic head first. For a simulated user run this in PowerShell. Each request creates an independent profile. The opaque bearer expires after one hour. The creation limit is 120 requests per client IP per minute.
@@ -107,6 +113,12 @@ The assistant installed the CLI and plugin, linked the project, generated and ch
 The app records placements, edits, cancellations and simulated milestones in the same transactions as the corresponding changes. Open Orders in two tabs under the same account. Cancel an eligible order in one tab and watch the other tab update. The [delivery design](ARCHITECTURE.md#order-event-delivery) explains database notifications, deadlines and replay.
 
 The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 100 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.
+
+### Genie review and ordering checks
+
+Codex reproduced a vegetarian suggestion after an explicit non-veg request, reviewed the planner instructions and corrected the server filters. A unit-price search such as “under ₹500” allows multiple servings. An explicitly requested order total and the saved budget are checked separately. Cart buttons and Browse use the active conversation. Orders sends edit previews to Genie for separate approval. Direct MCP clients can use the same preview and confirmation tools.
+
+The latest local run passed 113 Python tests and all 40 official sample cases with the local planner. The official MCP client discovered 11 tools and verified separate customer carts and private confirmations. The Codex in-app browser used a test identity provider, real HTTP MCP and local PostgreSQL. It exercised confirmation notice, login, preferences, greeting, non-veg results, menu, cart changes, checkout, accepted and declined edits, tracking, cancellation and logout. Hosted email delivery and the public link are pending.
 
 ## Replay results
 

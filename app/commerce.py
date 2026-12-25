@@ -31,6 +31,8 @@ def restrictions(existing, incoming):
     for key, value in (incoming or {}).items():
         if key == "allergens":
             rules[key] = sorted(set(rules.get(key, [])) | set(value))
+        elif key == "nonveg_only":
+            rules[key] = True
         elif key == "diet":
             priority = ["jain", "veg", "eggetarian", "nonveg"]
             rules[key] = min((rules.get(key, value), value), key=priority.index)
@@ -273,7 +275,15 @@ def call(conn, owner, tool, **args):
     cart = conn.execute(text("SELECT * FROM genie.carts WHERE owner=:owner FOR UPDATE"),
                         {"owner": owner}).mappings().one()
     if tool == "view_cart":
-        return cart_result(quote(conn, profile, cart["quantities"], cart["restrictions"]), cart["version"])
+        try:
+            return cart_result(quote(conn, profile, cart["quantities"], cart["restrictions"]), cart["version"])
+        except ValueError as exc:
+            if str(exc) not in {"DISH_UNAVAILABLE", "RESTAURANT_CLOSED", "DIET_CONFLICT",
+                                "ALLERGEN_CONFLICT", "ETA_CONFLICT", "PRICE_CONFLICT", "TOTAL_CONFLICT", "INVALID_RESTRICTION"}:
+                raise
+            # Keep the current version so an owner can explicitly discard the invalid cart.
+            return dict(version=cart["version"], items=[], restaurant_id=None, total=0,
+                        eta_minutes=0, blocked=str(exc))
     if tool in ("add_to_cart", "update_cart"):
         return change(conn, owner, profile, cart, args)
     if tool in ("preview_order", "preview_order_edit"):
