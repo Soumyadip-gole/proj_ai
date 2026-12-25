@@ -4,24 +4,35 @@ India AI Open 2026 Â· AI Engineer (Build)
 
 Genie is a simulated food ordering app. It uses FastAPI, React, the official Python MCP SDK, Supabase Auth and PostgreSQL. The browser and external clients share the same checkout and eligibility checks.
 
-**Current setup.** The local app reads a seeded private Supabase database. Email signup is enabled with confirmation. A new account and email confirmation still need a real user test. Public hosting and judge access over HTTPS remain open.
+**[Open Twiggy Genie](https://twiggy-genie-x272.onrender.com/)** · [Health](https://twiggy-genie-x272.onrender.com/health) · [MCP client setup](docs/DEPLOYMENT.md#judge-and-inspector) · [25-case AI evaluation](#release-evaluation)
+
+Select **Try demo without email** to start a fresh, isolated session. You have one hour to browse, change the profile and simulate orders. Try “non veg meal under ₹500”, add an item, then say “make it two”. Review the total and choose whether to place the order. In **Orders** you can edit or cancel during the first two minutes. No money changes hands.
+
+**How AI participates.** The hosted app asks gemini 3.1 flash lite for a structured search plan. The backend validates the plan and invokes the same MCP tools that judges can use. It enforces diet, allergens and price limits and requires separate approval for checkout. Direct cart controls and confirmations use server logic. Provider errors trigger a visible fallback to local filters.
+
+**Verified on Render.** The public app served 120 restaurants and 3,000 dishes. A Codex in-app browser checked demo login, live Gemini results, the cart, declined checkout, placement, an approved edit, tracking, cancellation, menu search, a conflicting diet and sign-out. The official MCP SDK discovered all 11 tools and completed a simulated checkout over HTTPS. Free hosting can take time to wake after inactivity. [Deployment settings and remaining checks](docs/DEPLOYMENT.md)
 
 ## Open the app on this Windows machine
 
 After setup, double-click **Start Genie.cmd** in this checkout, then visit http://localhost:3000. If the app is already running, open that link directly. Create an account using an inbox you control, confirm the email, sign in and save a delivery profile. All orders are simulated. Keep the Orders screen open for live status changes. Each owner can edit or cancel during the original 120-second window.
 
-The backend uses the project URL and publishable key to verify email credentials and a TLS-verified server-only connection for PostgreSQL. Use the direct endpoint or a session pooler for PostgreSQL notifications. Set the same browser origin and internal MCP address as in the launcher. The launcher uses local menu planning by default. Hosting instructions are in [supabase/README.md](supabase/README.md).
+The backend uses the project URL and publishable key to verify email credentials and a TLS-verified server-only connection for PostgreSQL. Use the direct endpoint or a session pooler for PostgreSQL notifications. Set the same browser origin and internal MCP address as in the launcher. The launcher uses local menu planning by default. See [Render instructions](docs/DEPLOYMENT.md) and [Supabase instructions](supabase/README.md).
+
+## Choosing a language model
+
+The hosted setting is `GENIE_MODEL=gemini/gemini-3.1-flash-lite`. It enables structured function calling for meal searches. This release sends the request text to Gemini. Avoid sharing account, address or payment information in chat. The application validates the model output and makes the MCP call with the signed-in customer’s own permissions. A meal response shows the planner name when the call succeeds. Judge MCP tools work without a model key.
+
+To use the same planner in PowerShell, add the Gemini key to the ignored server environment and set `$env:GENIE_MODEL="gemini/gemini-3.1-flash-lite"` before launching. Use `local` to reproduce deterministic tests. Groq is an alternate adapter. The hosted service has only the selected provider key.
 
 ## Start here
 
 | File | Use |
 | --- | --- |
-| [Complete Superpowers prompt](docs/SUPERPOWERS.md) | Paste this into a fresh implementation session or ask it to follow the file. |
 | [AGENTS.md](AGENTS.md) | Resume work in a fresh coding session. |
 | [Requirements](REQUIREMENTS.md) | Check the mandatory scope, search experience, confirmation and post-order edits. |
 | [Architecture](ARCHITECTURE.md) | Follow the system diagram, data model, transaction boundaries and trade-offs. |
 | [API contract](docs/API.md) | Check the evaluation profile, MCP names, inputs, results and errors. |
-| [Build and evaluation plan](docs/PLAN.md) | Start at B1, follow the test matrix and check release evidence. |
+| [Release checklist](docs/PLAN.md) | Recheck acceptance evidence and external dependencies. |
 
 ## Dataset setup
 
@@ -46,7 +57,7 @@ uv run python -m app.seed
 uv run uvicorn app.main:app --reload
 ```
 
-Open [health](http://127.0.0.1:8000/health) or [the vegetarian menu excluding peanuts](http://127.0.0.1:8000/api/restaurants/R001/menu?diet=veg&allergens=peanut). Repeat the allergens parameter for multiple exclusions. These public filters apply to browsing. Cart safety will require the authenticated profile. Raw restaurant descriptions are omitted during import.
+Open [health](http://127.0.0.1:8000/health) or [the vegetarian menu excluding peanuts](http://127.0.0.1:8000/api/restaurants/R001/menu?diet=veg&allergens=peanut). Repeat the allergens parameter for multiple exclusions. These public filters apply to browsing. The server checks saved preferences again when it changes the cart or quotes an order. Raw restaurant descriptions are omitted during import.
 
 Stop the app and open a separate terminal for local tests. For integration tests set DATABASE_URL to a disposable PostgreSQL database, migrate and seed it twice as above, then set `$env:TEST_DATABASE_URL = $env:DATABASE_URL` in PowerShell. Run `uv run python -m pytest -q`. Database tests skip when TEST_DATABASE_URL is absent. The dataset check runs offline. The app uses a server-only schema with row-level security enabled, so use the schema owner for local setup and verification.
 
@@ -55,10 +66,16 @@ Stop the app and open a separate terminal for local tests. For integration tests
 | Area | Evidence |
 | --- | --- |
 | Setup | Checked all six local hashes. Found 120 restaurants, 3,000 dishes and 40 sample intents. |
-| M1â€“M5 | Browser profiles, private carts, MCP checkout and the order stream verified locally. Hosted catalog reads verified with TLS. Real mailbox flow pending. |
-| M6 | Local scoring and a redacted [40-case report](artifacts/local-verified.json) are available. Live model evaluation pending. |
-| Demo | Deployment and external client verification pending. |
+| M1 to M5 | Public demo, ordering, profile and order changes verified. The real email confirmation path requires a mailbox. |
+| M6 | 25-case provider replay with tool, timing, constraint and cost details below. A separate offline report covers 40 cases. |
+| Demo | Render HTTPS web and public MCP verified. Separate reviewer sessions need no email or shared password. |
 | Extensions | Two-minute edits and order updates over Server-Sent Events tested locally. |
+
+## Release verification
+
+The public service runs [the tested app revision](https://github.com/Soumyadip-gole/proj_ai/commit/8ec8be2). The Codex in-app browser verified the live Gemini model label and non-veg meals under ₹500. Three ₹204 portions cost ₹612. Declining the preview left the cart intact. A second review followed by placement, an approved edit to ₹408, tracking and cancellation demonstrated the approval flow. The deadline remained tied to the original order. Mobile Browse and cart navigation passed at 390 px.
+
+The official Python MCP SDK discovered 11 tools, found 44 matching dishes under the test filters, retrieved the menu and rejected an invalid confirmation. On a new simulated identity, quoting, checkout, tracking and cancellation passed. Invalid Supabase credentials returned 401 without a session. Cross-site demo creation returned 403. A separate API session verified a quantity follow-up, declined checkout and logout. All browser checks used the in-app browser for the live release.
 
 ## AI usage log
 
@@ -75,24 +92,24 @@ Add entries as development proceeds, including what the participant independentl
 
 ## Reviewer access
 
-The [AI Engineer Build brief](https://indiaaiopen.acciojob.com/aiopen/) specifies independent browser and MCP checks. Automated judges create a fresh customer using the example below. Supply its token to /mcp as a bearer. Email verification applies only to browser signup.
+The [judge contract](docs/API.md) treats the browser and MCP as separate clients.
 
-For browser review, use Sign in with a verified demo account. A hosted test login still needs provisioning and an incognito check. For a fresh signup, select Create account, verify the email, then sign in and save preferences. Supabase's [built-in sender](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project team addresses. Test external delivery and the redirect on the final HTTPS origin before inviting reviewers. Keep private account and provider credentials out of Git.
+Choose **Try demo without email** on the [public login page](https://twiggy-genie-x272.onrender.com/). The server creates a fresh customer. Email confirmation remains enabled for ordinary registration. The automated judge uses the API below and receives a separate identity per request. A browser cookie cannot be used as the judge bearer.
 
-## Local identity
+## Evaluation credentials
 
-Apply Alembic head first. For a simulated user run this in PowerShell. Each request creates an independent profile. The opaque bearer expires after one hour. The creation limit is 120 requests per client IP per minute.
+In PowerShell, request a new bearer for the public MCP endpoint. Each request creates an independent profile. The opaque bearer expires after one hour. The creation limit is 120 requests per client IP per minute.
 
 ```powershell
 $body = '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
-$judge = Invoke-RestMethod http://127.0.0.1:3000/api/eval/token -Method Post -ContentType application/json -Body $body
+$judge = Invoke-RestMethod https://twiggy-genie-x272.onrender.com/api/eval/token -Method Post -ContentType application/json -Body $body
 ```
 
-For browser sessions set APP_ORIGIN to the exact HTTPS origin. In the intended Supabase dashboard enable email authentication, configure the confirmation redirect to your application and copy Project URL and publishable key into the ignored .env as SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Set DATABASE_URL separately from Connect. The backend verifies credentials, revokes the temporary provider session and issues a one-hour secure cookie. Confirm email before login if required.
+Browser setup uses the single HTTPS origin and Supabase confirmation settings in the [deployment guide](docs/DEPLOYMENT.md). If you run your own MCP server for development, mint your token on that same server. A local bearer and a hosted bearer use different databases.
 
 | Session | AI contribution | Evidence |
 | --- | --- | --- |
-| Identity | Codex implemented profile isolation and the Supabase adapter. | Real PostgreSQL and mocked provider tests, live auth pending. |
+| Identity | Codex implemented identity isolation and Supabase integration. | PostgreSQL tests, live demo and rejected invalid credentials. A successful confirmation still needs a mailbox. |
 
 ### Checkout simulation
 
@@ -102,9 +119,9 @@ Codex implemented catalog search, restrictions and transactional checkout. Concu
 
 ## MCP over HTTP
 
-Use the local launcher, or run uv run uvicorn app.main:app on loopback after applying migrations to an independent database. In MCP Inspector use Streamable HTTP with http://127.0.0.1:3000/mcp and the evaluation token as bearer. Configure APP_ORIGIN for the expected client Origin if needed. Check discovery, search, menu, cart, preview and the final receipt. Prompt for consent before place_order, for budget consent before resubmitting budget_review_id and again before sending extra_confirmation_id for totals above INR 2,000. Use confirmation IDs only for the displayed owner and version. Inspect tracking immediately to try a change. The browser issues its own short-lived internal credential.
+For hosted testing, use the [HTTPS Inspector instructions](docs/DEPLOYMENT.md#judge-and-inspector). In a local test, mint a fresh bearer from that local server and send it only to its own MCP route. Preview before placing, ask again for a budget override and collect separate high-value consent above INR 2,000.
 
-Codex integrated the official SDK and tested bearer isolation, discovery, order editing and error behavior through local Uvicorn. Public Inspector verification is pending.
+The official Python SDK verified public HTTPS initialization, all 11 tools, restrictions, menu, refusal without confirmation, cart, order preview, placement, tracking and cancellation. Interactive Inspector setup is in [the release guide](docs/DEPLOYMENT.md#judge-and-inspector).
 
 ### Supabase and order updates
 
@@ -114,13 +131,42 @@ The app records placements, edits, cancellations and simulated milestones in the
 
 The assistant implemented the React checkout and the server-side approval flow. Local evidence includes 100 Python tests, three Chrome tests and a browser lifecycle against Uvicorn, real MCP and disposable PostgreSQL with a test identity provider. The first full browser run missed the Orders click during a checkout refresh. Disabling that button until refresh completed fixed the rerun. The hosted integration was verified with catalog reads and a LISTEN session. No synthetic web user was created on Supabase.
 
+### Hosted release and AI evaluation
+
+Codex inspected the problem brief, tested structured calls with synthetic input, configured Render, verified the pooled TLS connection and used the in-app browser for the deployed flow. A diet filter accidentally became a cuisine in a live request. The regression suite checks typed menu fields and browser edits. We measured the same 25 AI tasks before and after the fix. The owner is responsible for the final submission and walkthrough.
+
 ### Genie review and ordering checks
 
 Codex reproduced a vegetarian suggestion after an explicit non-veg request, reviewed the planner instructions and corrected the server filters. A unit-price search such as “under ₹500” allows multiple servings. An explicitly requested order total and the saved budget are checked separately. Cart buttons and Browse use the active conversation. Orders sends edit previews to Genie for separate approval. Direct MCP clients can use the same preview and confirmation tools.
 
-The latest local run passed 113 Python tests and all 40 official sample cases with the local planner. The official MCP client discovered 11 tools and verified separate customer carts and private confirmations. The Codex in-app browser used a test identity provider, real HTTP MCP and local PostgreSQL. It exercised confirmation notice, login, preferences, greeting, non-veg results, menu, cart changes, checkout, accepted and declined edits, tracking, cancellation and logout. Hosted email delivery and the public link are pending.
+The release passed 119 Python tests against disposable PostgreSQL, including isolation, stale approvals, edit deadlines and constraints. [Public release checks](docs/DEPLOYMENT.md) cover the site and MCP.
 
-## Replay results
+## Release evaluation
+
+The before and after reports identify versions `e8dd19a` and `8ec8be2`. They contain timing data, tool names, usage and case IDs. They omit raw prompts and customer credentials.
+
+The Gemini planner ran against the **first 25 official intents**, in order, with a new synthetic profile per intent. These cases contain 13 distinct request strings. All evaluations use a separate, seeded PostgreSQL instance and the real HTTP MCP endpoint on loopback. We send only the meal request to the model. Scoring reads the published expectations and committed simulation records separately. The scripted customer chooses a recommendation and explicitly confirms eligible previews. The results cover those 25 cases, **not** the platform's 15 hidden tasks.
+
+| Measure | [Before](artifacts/gemini-release.json) | [After](artifacts/gemini-verified.json) |
+| --- | ---: | ---: |
+| Passed | 19/25 (76%) | 25/25 (100%) |
+| Cases with a recorded guardrail violation | 0 | 0 |
+| Mean tool calls per case | 1.20 | 1.32 |
+| Mean / p95 latency including process startup | 3,717 / 8,391 ms | 3,629 / 5,187 ms |
+| Model fallback cases | 1 | 1 |
+| Estimated text cost for reported usage only | $0.002222 | $0.002218 |
+
+**A real failure.** The public test “non veg meal under ₹500” returned zero choices. Gemini proposed the diet as a cuisine and the database required an exact cuisine match. Generic requests like “spicy” could also become literal dish searches. Genie now validates the eight cuisine labels and discards generic search terms. Tests verify that the MCP request retains dietary, ETA and per-dish limits. Repeating the live search returned three non-veg dishes.
+
+**Cost and scope.** The first 25 sample tasks include 13 distinct request strings. In the repeat run 17 records included provider usage. Their 6,182 input tokens and 448 output tokens cost about $0.002218 at [Google's standard text prices](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) of $0.25 and $1.50 per million respectively. That averages $0.000089 per case for the measured portion. Billing and the full cost are unknown. Case 14 used local recovery. Ten cases had no eligible catalog match and four ended with a simulated receipt. A correct refusal or clarification can pass.
+
+To repeat with a disposable sample database, use the same setup as the local replay below. Configure the backend Gemini key privately, then run the following in the terminal where the test database and MCP URL are set. This sends the sample prompts to Gemini. Live model output and quotas may change.
+
+```powershell
+uv run python -m app.evaluate --model gemini/gemini-3.1-flash-lite --count 25 --revision (git rev-parse --short HEAD) --output artifacts/my-run.json
+```
+
+## Offline replay results
 
 The [verified local run](artifacts/local-verified.json) used the pinned dataset, one new identity per case, real MCP calls through Uvicorn and a disposable PostgreSQL database. The deterministic local planner handled the requests. These are automated rubric results, independent of third-party model performance. The 40 profiles cover 13 distinct phrasings. The runner's scripted customer selects a recommendation and explicitly approves an eligible quote when the request calls for checkout. The planner only receives user text.
 

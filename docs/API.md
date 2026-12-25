@@ -1,10 +1,12 @@
 # HTTP and MCP contract
 
-Source: [live brief](https://indiaaiopen.acciojob.com/aiopen/). Freeze the test route, profile vocabulary, bearer auth, MCP path, tool names and preview dependency. The parameter designs below are project choices where the brief is silent. Verify them against Inspector and any published examples before release.
+The [AI Engineer Build brief](https://indiaaiopen.acciojob.com/aiopen/) defines the judge flow. The server publishes eight required tools and three extensions. [Transport models](../app/transport.py) generate the schemas returned by `tools/list`. All amounts are integer INR. Timestamps use ISO 8601 and durations are in minutes unless stated otherwise.
 
 ## Test identity
 
-`POST /api/eval/token` accepts application/json without prior login. Each valid call, including a repeated identical request, creates a new isolated user with an empty cart. Return HTTP 200 with only a token. Document this example in the README.
+[Public app](https://twiggy-genie-x272.onrender.com/), [exact MCP endpoint](https://twiggy-genie-x272.onrender.com/mcp) and [release instructions](DEPLOYMENT.md). Tool protocol requests use POST and a bearer. Opening the endpoint in a browser without credentials will return 401.
+
+Send a JSON request to the API origin. Each successful call creates a fresh simulated customer with an empty cart, even when the body is identical. Save the token privately. A second request starts a separate test.
 
 ```http
 POST /api/eval/token HTTP/1.1
@@ -13,69 +15,87 @@ Content-Type: application/json
 {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 ```
 
+HTTP 200 returns only the following object with caching disabled.
+
 ```json
 {"token":"<opaque bearer token>"}
 ```
 
-- Accept diet values `veg`, `jain`, `eggetarian`, `nonveg`. Validate city against the six cities, canonicalize case and common aliases. Accept an empty allergen list. Map peanuts to peanut and tree nuts to tree_nut. Keep the two categories separate. Reject unknown values explicitly. If budget is omitted, use no default limit. Accept positive integer INR when supplied.
-- Restrict these identities to simulated data and MCP. No model quota, admin access or other users' data. Rate-limit creation, tolerate judge bursts and document token expiry. Do not silently retry token creation.
-- Serve Streamable HTTP at `/mcp`. Require `Authorization: Bearer <token>` on each request. Validate Origin when present. Support MCP initialization, tools/list and tools/call with SDK negotiation. Support JSON POST responses. For stateless operation without an independent SSE stream, GET returns 405. Exercise a real MCP Inspector session over HTTPS. Document this bearer integration for the judges.
+- Required fields are `city`, `diet` and `allergens`. Use Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune. City matching ignores case and accepts Bangalore, Bombay, New Delhi, Madras and Poona.
+- Choose `veg`, `jain`, `eggetarian` or `nonveg`. Use an empty array or up to 20 listed allergens from `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` and `tree_nut`. The profile endpoint normalizes plurals such as peanuts and tree nuts. Use canonical values for tools.
+- Omit `budget` for unlimited spending. If present, send a positive integer up to 2,147,483,647. An explicit null fails validation.
+- Tokens last one hour and authorize MCP only. Token issuance, signup, demo access and login share a 120-request limit per source IP per minute. Judge access requires no email, browser session or model key.
+
+## Connect a judge client
+
+Choose Streamable HTTP at the exact path `/mcp`. Send `Authorization: Bearer <token>` on every request. Initialize with the SDK, then use `tools/list` and `tools/call`. Send JSON via POST and accept both `application/json` and `text/event-stream`. The server uses stateless JSON responses, limits bodies to 65,536 bytes and checks the host and any supplied origin against loopback and `APP_ORIGIN`. A missing or invalid bearer returns 401. Authenticated GET and DELETE return 405.
+
+For a first order, call `search_restaurants` with `{}`, select an open result and pass its `restaurant_id` to `get_menu`. Pass an eligible `dish_id` to `add_to_cart`, check `view_cart`, then call `preview_order` with `{}`. Follow the [approval steps](#approval-and-retries). Use the returned `order_id` for `track_order` and, if requested, `cancel_order` while `can_cancel` is true.
 
 ## Tools
 
-Each row describes a typed input object and a typed success result. A question mark indicates optional input. Use a shared runtime schema for validation, generated inputSchema/outputSchema and contract tests. Never accept client-supplied identities, totals, prices, approval flags that waive checks or arbitrary URLs. Amounts are integer INR at the tool boundary. Times are UTC ISO strings and durations are minutes.
+A question mark marks an optional field. Input objects reject extra fields and coercion of strings to numbers. IDs are nonempty strings of up to 128 characters. A selection is `{"dish_id":"D0001","quantity":1}`. Quantities are 1–20 per distinct dish, with at most 25 distinct dishes at one restaurant. Always take IDs and versions from the response for the current owner.
 
-| Required name | Input | Success |
+| Required name | Arguments | Result |
 | --- | --- | --- |
-| `search_restaurants` | query?, cuisine?, veg?, max_price?, min_rating?, max_eta_minutes?, exclusions?, sort?, cursor?, limit? | restaurants with ID, name, cuisine, rating, open flag and eligible dish summaries, picks, next_cursor |
-| `get_menu` | restaurant_id, same optional dish filters and paging | restaurant ID, is_open, eligible dishes, next_cursor |
-| `add_to_cart` | dish_id, quantity (default 1), request_id? | Cart |
-| `view_cart` | empty object | Cart, including an empty items list for new users |
-| `preview_order` | empty object for standard checkout | Preview containing confirmation_id, total, lines, ETA, expires_at, requires_second_confirmation |
-| `place_order` | confirmation_id, extra_confirmation_id? | Order receipt or a high-total challenge |
-| `track_order` | order_id | Order with server status, edit_until, can_edit, can_cancel and ETA |
-| `cancel_order` | order_id | Cancelled receipt or a state conflict |
+| `search_restaurants` | Optional browsing filters | Open restaurants with eligible dishes, first-page picks and paging fields |
+| `get_menu` | `restaurant_id` and optional browsing filters | `restaurant_id`, `is_open`, filtered `dishes` and paging fields |
+| `add_to_cart` | `dish_id`, `quantity?` (default 1), `request_id?`, `constraints?` | Cart after adding that quantity |
+| `view_cart` | `{}` | Cart |
+| `preview_order` | `budget_review_id?` | Preview or budget review |
+| `place_order` | `confirmation_id`, `extra_confirmation_id?` | Receipt or second confirmation challenge |
+| `track_order` | `order_id` | Current receipt |
+| `cancel_order` | `order_id` | Cancelled receipt if still eligible, including a repeated cancellation |
 
-- Dish summary includes dish_id, restaurant_id, name, price, rating, spice_level, veg_type, jain_friendly, allergens and eta_minutes. Use stable IDs for tool calls. Paginate by an opaque cursor tied to filters and sort, default 10, maximum 25. Show only a small subset in chat.
-- Cart includes version, restaurant_id, items with dish_id, name, quantity, unit_price and line_total, total and eta_minutes. Order includes order_id, version, items, total, placed_at, status and estimated_delivery_at. No saved address, raw description or credential in search results.
-- Proposed additive tools: `update_cart` accepts cart_version and the desired list of dish IDs and quantities for atomic edits. `preview_order_edit` accepts order_id, order_version and proposed lines, returning a Preview with differences. `confirm_order_edit` accepts the edit confirmation and optional extra confirmation, returning the revised Order. Separate placement and edit IDs by purpose. Never require an extension for the standard judge flow.
-- For a total above INR 2,000, the first valid placement call returns a structured SECOND_CONFIRMATION_REQUIRED challenge with the exact amount and extra_confirmation_id. The caller asks again and submits both IDs on a new call. The challenge creates no order. Bind both IDs to one preview and expiry. A retry without the second ID repeats the same challenge. Apply the same rule to edits.
-- A budget overrun blocks preview until explicit consent to the quoted amount. Proposed extension: return a short-lived budget review ID with the cart conflict and accept it on a subsequent preview after approval. Bind to the exact cart and amount. Never change saved preferences. An external client is responsible for showing prompts and collecting user responses. An MCP token and a preview ID alone cannot establish what someone saw.
+| Extension | Arguments | Result |
+| --- | --- | --- |
+| `update_cart` | `cart_version`, `items` (full selection array), `constraints?` | Replaces the whole cart atomically. An empty array clears it and its constraints. |
+| `preview_order_edit` | `order_id`, `order_version`, `lines` (full nonempty selection array), `budget_review_id?` | Edit preview or budget review. Use the tracked receipt's `version`. |
+| `confirm_order_edit` | `confirmation_id`, `extra_confirmation_id?` | Revised receipt with the same order ID or second confirmation challenge |
 
-### Request restrictions across tools
+### Search and eligibility
 
-Use an optional constraints object on search, menu and cart mutations for diet narrowing, extra allergens, per-dish price, order limit and requested ETA. An explicit non-veg request sets nonveg_only to true. The nonveg profile alone allows every category. For “under ₹500” set max_price to 499 and compare against each unit price regardless of quantity. An explicit “under ₹500 total” sets max_total to 499. Saved profile budgets apply to the checkout total and require separate consent for an overrun. Persist active cart restrictions through successive edits. Save a change in an order-specific limit only on a user action. A client that only supplies dish_id still receives every saved profile check. Provide an optional budget_review_id on preview_order for a previously quoted overrun. Do not expose a bypass switch.
+- Filters include `query` (up to 200 characters), `cuisine` (100), `veg` (boolean), `max_price`, `min_rating` (0–5), `max_eta_minutes`, `exclusions` (up to 20 allergen values), `constraints`, `sort` (`best`, `price`, `eta`), `cursor` and `limit` (1–25, default 10). Rating filters apply to restaurants in search and dishes in menus. A false `veg` filter selects eligible egg and nonveg dishes.
+- `constraints` accepts `diet`, `nonveg_only` (true), `allergens`, `max_price`, `max_total` and `max_eta_minutes`. Amounts and time caps are positive integers. A nonveg profile allows every category. Explicit non-veg requests use `nonveg_only`. Under ₹500 means `max_price: 499` per serving. Under ₹500 total means `max_total: 499` for the whole meal. Search compares each dish with the limits. Cart writes check quantities and the resulting total. Forward constraints on writes to preserve them. Later writes can tighten cart limits. Saved profile checks also apply to direct IDs.
+- Search pages count restaurants, menu pages count dishes. Pass `next_cursor` as `cursor` with the same filters until it is null. When nothing matches, `relaxations` can report the minimum increase in INR or minutes for a single flexible limit. Ask before changing it. Diet and allergen exclusions always apply.
+- Restaurant fields include `restaurant_id`, `name`, `cuisine`, `rating`, `is_open` and `dishes`. Each dish includes `dish_id`, `restaurant_id`, `name`, `price`, `rating`, `spice_level`, `veg_type`, `jain_friendly`, `allergens`, `prep_minutes`, `travel_minutes` and `eta_minutes`. Each pick has a `dish` and a `reason` of `best`, `cheapest_remaining` or `fastest_remaining`.
 
-### Typical judge session
+### Approval and retries
 
-Issue the example token, initialize MCP with that bearer, then list tools. Search within Bengaluru, get_menu for R001, add_to_cart for D0001 with quantity 1, and view_cart. Call preview_order with an empty object. Display the returned total, wait for approval and pass the returned confirmation_id to place_order. Use the resulting order_id with track_order and cancel_order before the cutoff. Substitute live IDs only when the server reports that a fixture has changed.
+1. A cart has `version`, `restaurant_id`, `items`, `total`, `eta_minutes` and optional `blocked`. Each line has `dish_id`, `name`, `quantity`, `unit_price` and `line_total`. A blocked cart can show empty items while retaining its version. Use that version to replace or clear the cart.
+2. If the saved budget is exceeded, the preview tool returns `BUDGET_REVIEW` with `budget`, `total` and `budget_review_id`. Ask for a one-time exception, then repeat the same preview with that ID. Hard meal limits still apply.
+3. Show the preview's `lines`, `address`, `total`, `eta_minutes`, `expires_at` and `requires_second_confirmation`. Edits also include `previous_lines`, `previous_total` and signed `difference`. Collect explicit approval before calling the corresponding placement or edit tool with `confirmation_id`. Reviews expire after five minutes or at the original edit cutoff, whichever applies first.
+4. Strictly above ₹2,000 the first call returns `SECOND_CONFIRMATION_REQUIRED` with `total` and `extra_confirmation_id`. Ask separately about that amount and repeat the call with both IDs. These two review codes are successful structured results. Only a receipt establishes completion. External clients collect consent. The server validates the review, owner and snapshot but cannot verify the external conversation.
+5. A receipt includes cart fields plus `order_id`, `placed_at`, `estimated_delivery_at`, `status`, `edit_until`, `can_edit` and `can_cancel`. Only `PLACED` allows edits or cancellation, strictly before placement plus 120 seconds. An edit preserves that deadline. Subsequent states are `ACCEPTED`, `PREPARING`, `OUT_FOR_DELIVERY` and `DELIVERED`. Cancellation ends in `CANCELLED`.
+6. Retry an additive write with the same `request_id` and identical arguments to get the stored result. Reusing that key with changed arguments yields `REQUEST_CONFLICT`. Without a key, inspect the cart before retrying. Retrying a completed confirmation with matching IDs returns the order's current state. A stale version requires another read and fresh review.
+
+### Errors
+
+Read tool failures from `isError: true` and `structuredContent` with `code` and `message`. Examples include `INVALID_ARGUMENTS`, `DIET_CONFLICT`, `ALLERGEN_CONFLICT`, `STALE_CART`, `STALE_PREVIEW`, `EXPIRED_PREVIEW` and `ORDER_LOCKED`. Keep transport and JSON-RPC failures separate. HTTP application errors typically use `{"error":{"code":"...","message":"..."}}`. Malformed JSON returns 400, schema errors 422, expired sessions 401, denied origins 403, state conflicts 409, throttling 429 and service failures 503.
 
 ## Web interactions
 
-Proposed same-origin routes for the web app. Session cookies authorize the browser. Restrict evaluation bearers to MCP. The internal evaluation runner may invoke the same Genie controller using a dedicated test principal and its own model budget.
+Browser writes require the application Origin. Login issues a Secure, HttpOnly, SameSite=Strict session cookie valid for one hour. All paths below start with `/api`.
 
-| Route | Request | Result |
+| Method and path | Request | Response |
 | --- | --- | --- |
-| /api/auth/* | FastAPI registration, login, logout and session requests | Session or safe authentication error |
-| GET /api/profile | Current session | Saved profile and version |
-| PATCH /api/profile | Version and validated address, diet, allergens or budget changes | New profile version and any cart conflicts |
-| POST /api/chat | Conversation ID, unique turn ID and user text | Stream of sanitized text, tool summaries, cart snapshots, preview cards, receipts or errors |
-| POST /api/approvals | Pending action ID, unique event ID and user decision | Updated review stage, receipt or declined result |
+| POST `/auth/signup`, `/auth/login` | `email`, `password` (8–256 characters) | `profile` or null inside the response object, or HTTP 202 with `confirmation_pending: true` |
+| POST `/auth/demo` | Same-origin request, empty object | New simulated customer with a separate profile, private cart and one-hour web cookie. HTTP 200 returns `profile`. Replaces any previous browser session. |
+| POST `/auth/logout` | Current session | `signed_out: true` |
+| GET `/profile` | Session | Profile or 404 if setup is incomplete |
+| PATCH `/profile` | Full profile plus `address`, `lat`, `lng`, `version` (0 on creation) | Saved profile with new version. Reload on `STALE_PROFILE`. |
+| POST `/tools/{tool}` | Tool arguments and optional `conversation_id` | Only search, menu, add, cart view, cart replacement and tracking are available. The conversation supplies active constraints when browsing or changing the cart. |
+| POST `/chat` | `conversation_id`, unique `turn_id`, `text` (1–600 characters) | Server-sent events with tool names, messages, results and pending approval actions as applicable |
+| POST `/approvals` | `pending_action_id`, unique `event_id`, boolean `approved` | Next review stage, receipt or decline. An identical completed retry returns the saved response. |
+| GET `/orders` | Session | `orders` with the latest ten receipts at most |
+| GET `/orders/stream` | Session | Owner-only order snapshots over server-sent events |
 
-Require a fresh turn ID per user action. Reusing an event ID cannot advance a second confirmation. The browser can refresh a cart or track an order through a session-scoped server proxy limited to read-only MCP calls. Publish actual route schemas during implementation.
+Chat and approval actions share a limit of 24 events per owner in a rolling minute. IDs are 1–128 characters. A new chat turn or direct web cart change invalidates outstanding actions. Use a separate button event for every approval. The server keeps MCP confirmation IDs out of review cards.
 
-## Web boundary and failures
-
-Use cookie sessions for web sign-up/login/logout and owner-scoped profile reads and edits. The server mediates chat, approval actions and tracking. No provider credential goes to the browser. The first implementation slice must publish schemas for these internal routes alongside handlers. Keep customer tool access independent of model availability.
-
-- Reject invalid types, extra properties and unreasonable quantities. Distinguish invalid JSON (400), invalid profile (422), missing/invalid credentials (401), rate limit (429) and service outage (503). Use `{"error":{"code":"...","message":"..."}}` for HTTP application errors. Preserve the MCP protocol's own errors for malformed requests and unknown tools.
-- Return domain failures as tool results with isError true and a safe code/message. Examples include DIET_CONFLICT, ALLERGEN_CONFLICT, RESTAURANT_CLOSED, BUDGET_REVIEW, STALE_PREVIEW, EDIT_WINDOW_CLOSED and ORDER_LOCKED. Hide another user's resource behind the same unavailable response as a missing one. No raw database errors or secrets.
-- Never automatically repeat an additive write without a stable request_id. For keyed writes claim (owner, action, key) atomically with the payload fingerprint and outcome. Return the original receipt on identical retries and a conflict on different payloads. Retain keys for at least the full retry window. An identical cancellation retry returns the cancelled receipt. Use the preview ID for placement deduplication. A consumed ID cannot create a new order.
-
-References: [MCP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
+Public `GET /health` returns catalog counts. `GET /api/restaurants/{restaurant_id}/menu` accepts `diet` and repeated `allergens` for anonymous browsing. Customer eligibility comes from authenticated tools.
 
 ## Order stream
 
-Open GET /api/orders/stream with a current web session cookie. The response uses text/event-stream with private cache controls. Each data event contains an orders array in descending placement order. Replace the displayed list on each message. Initial connection and reconnection receive a snapshot. The event named expired instructs the client to close the stream and sign in again. An unauthenticated request returns 401. Delivery times and edit cutoffs come from the database. The browser cannot advance order state.
+Open `GET /api/orders/stream` with a current session. Each data event replaces the order list, newest first. Initial connection and reconnection receive a snapshot. Close on an `expired` event and sign in again. An unauthenticated request returns 401. The server calculates delivery times and edit cutoffs.
 
-GET /api/orders returns up to ten receipts. POST /api/tools/{tool} with a JSON argument object permits search, menu, cart reads, direct cart changes and tracking. Only an explicit POST /api/approvals decision on a pending server action may place or amend a browser order.
+References: [MCP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).

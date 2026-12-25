@@ -16,6 +16,8 @@
 /artifacts/*
 !/artifacts/local-first.json
 !/artifacts/local-verified.json
+!/artifacts/gemini-verified.json
+!/artifacts/gemini-release.json
 
 # Python environments, caches and reports
 .venv/

@@ -1,6 +1,6 @@
 # Twiggy Genie requirements
 
-**Planning baseline · AI Engineer (Build) · 25 December 2026 IST.** All features below are pending.
+**Acceptance criteria.** See the [live demo](https://twiggy-genie-x272.onrender.com/), [verification log](docs/PLAN.md) and [public client instructions](docs/DEPLOYMENT.md). These requirements record the intended scope. Each completed check has separate evidence.
 The [signed-in brief](https://indiaaiopen.acciojob.com/aiopen/) defines M1–M6, G1–G3 and submission conditions. Product decisions below specify how Genie will meet them. See [API](docs/API.md), [architecture](ARCHITECTURE.md) and [build and evaluation plan](docs/PLAN.md).
 
 ## What a user can do
@@ -19,7 +19,7 @@ A customer can find a meal that fits their profile, change their mind, see exact
 | M6 · Evals | Run at least 25 official intents end to end and report the five required metrics in README. Target all 40. | 10 |
 | Engineering | Live service, repeatable setup, tests, README, ARCHITECTURE.md and an understandable walkthrough. | 10 |
 
-The brief lists streaming with readable traces (G1), preference memory (G2) and pushed tracking (G3) as desirable. Include G1 in the web flow. Start with tracking on demand. Add G2 and G3 after the core passes. The first bonus candidate is **Hinglish** with the same tools and checks. The brief lists up to 30 bonus points. Voice, shared orders and contextual suggestions are deferred.
+The app shows chat tool events and the cart, remembers profile settings and streams committed order updates. No bonus points are assumed. Voice, shared ordering and proactive contextual suggestions remain outside the verified release.
 
 ## Profile and catalog
 
@@ -51,4 +51,4 @@ This is a user-requested extension. Reserve the full first **120 seconds** in PL
 
 ## Evidence and delivery
 
-Use the [release checklist](docs/PLAN.md#release-checklist). The submission needs a public repo, a working link through 31 January 2027 and three lines within 600 characters. The portal shows 27 December, 11:59 PM IST. The [public rules](https://acciojob.com/aiopen/rules) previously showed 26 December, 11:59 PM IST. Use the earlier date as the internal target and verify the portal before submission. Record actual test outcomes and actual AI assistance.
+Use the [release checklist](docs/PLAN.md#release-checklist). The signed-in portal shows 27 December 2026 at 11:59 PM IST and requests a public repository, an independently accessible app through 31 January 2027 and three lines of at most 600 characters combined. Check the signed-in date again before final submission. Keep test evidence and the AI record truthful.

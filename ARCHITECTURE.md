@@ -1,14 +1,20 @@
 # Twiggy Genie architecture
 
-**Design for the first implementation.** Read the [requirements](REQUIREMENTS.md) and [tool contract](docs/API.md) first. The first milestone is an order placed from MCP Inspector without a model. That gives us a way to prove the ordering rules before adding chat.
+The [live app](https://twiggy-genie-x272.onrender.com/) serves React, FastAPI, Streamable HTTP MCP and SSE from a single Render service. See [deployment](docs/DEPLOYMENT.md), [requirements](REQUIREMENTS.md) and [API](docs/API.md).
+
+## Live runtime
+
+A browser has either a Supabase-verified web session or an independent demo identity with a simulated address. Both use an opaque Secure and HttpOnly session cookie. A demo generates a new owner and cannot choose someone else’s ID. The judge creates a distinct evaluation bearer. Web chat uses a session-linked internal bearer to run MCP.
+
+The hosted planner uses `gemini/gemini-3.1-flash-lite`. It supplies a read-only meal proposal to Python. An explicit instruction or eligibility constraint takes priority over inferred filters. Tool arguments are validated before invoking HTTP MCP. The server drops generic meal queries and invalid cuisine labels. An unavailable provider triggers an explicit warning and local search. No model response can approve a transaction. A cart edit is a versioned mutation. A placed-order edit is a separate preview and approval with its original deadline.
 
 ## System diagram
 
 ```mermaid
 flowchart TD
   Browser[Genie web app] -->|session cookie and user actions| Web[Web API and chat controller]
-  Web -->|sanitized context| AI[Model adapter]
-  AI -->|proposed calls only| Web
+  Web -->|meal request text| AI[Model adapter]
+  AI -->|structured meal plan| Web
   Web -->|server MCP client| MCP["/mcp"]
   Eval["POST /api/eval/token"] --> Identity[Identity and profile]
   Judges[Inspector and judge clients] -->|bearer| MCP
@@ -25,7 +31,7 @@ flowchart TD
 
 Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
 
-Use Supabase Auth with server-managed web sessions with opaque cookie IDs and provider-managed passwords. Keep Gemini and Groq behind one server-side adapter. Evaluate Gemini first, then compare Groq on the same cases. Confirm quota and tool-call behavior before choosing the deployed model. Direct MCP calls require no model.
+Supabase Auth verifies registered customers. Reviewers can start a separate simulated identity. Gemini Flash-Lite proposes structured meal searches on Render. The server enforces profile restrictions, tool authorization and order approvals. Groq is an alternate adapter. Direct MCP calls work without a model.
 
 ## Ownership of decisions
 
@@ -108,14 +114,14 @@ For an edit, create a proposed replacement snapshot beside the current order. Lo
 - Exclude free-form descriptions during projection for every model and tool response. Treat names and model text as plain data. Never execute embedded links or markup. Allow only registered tools and validated fields. Do not grant the model arbitrary network access, credentials, address editing or the ability to approve its own requests.
 - Use HTTPS, restricted origins, protected session cookies, anti-CSRF checks on cookie writes and per-user authorization. Separate test identities from chat billing. Limit request sizes, pagination, quantities, model calls and spend. Redact addresses, secrets, approval IDs and sensitive profile data from telemetry.
 - Deploy one always-available FastAPI service with managed PostgreSQL in the same region. Use a single origin for the web UI and MCP, persistent storage and an HTTPS endpoint that preserves streams. Test cold starts, restarts, quota exhaustion and access in incognito before locking the link. Keep the model replaceable. Direct commerce tools work during a model outage.
-- Planned configuration: DATABASE_URL, APP_ORIGIN, MCP_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY and GROQ_MODEL. Add actual variable names to .env.example when consumed. Use dedicated demo credentials and a separate evaluation database. Never commit live credentials.
+- Render stores the PostgreSQL DSN, Supabase URL and publishable key, GENIE_MODEL and the active provider key. APP_ORIGIN comes from the HTTPS service address. MCP_BASE_URL points to the same Uvicorn process over loopback.
 - Log request ID, tool, result code, duration and model usage. Use a server time source for the edit window. Check health and a synthetic read-only search during the judging window. Revert a broken release to the last tested build with compatible migrations.
 
-## Trade-offs and open checks
+## Trade-offs and release checks
 
 A single process reduces deployment work and keeps transactions together. Calling MCP over HTTP adds latency but exposes client drift early. Simulated ETA is repeatable and cannot predict live traffic. A two-minute hold makes editing predictable at the cost of two extra minutes. A time-derived simulator eliminates a worker but records transitions when observed. Saved profile protections persist across clients. A free-text restriction unknown to an external client cannot be inferred by the server unless forwarded.
 
-Verify hosting, model limits and MCP Inspector connectivity before investing in optional features. Test the two-minute wait against the judges' tracking experience. Document approximations and any deviation from this design in the README.
+The official SDK passed public discovery, menu and order calls on the hosted endpoint. A separate hosted email test, free-service availability and the competition walkthrough remain in the [release checklist](docs/PLAN.md#release-checklist).
 
 Sources: [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk), [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html), [PostgreSQL time functions](https://www.postgresql.org/docs/current/functions-datetime.html), [MongoDB atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/), [Gemini tool calling](https://ai.google.dev/gemini-api/docs/function-calling), [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
 

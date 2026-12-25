@@ -2,6 +2,12 @@
 
 Use a separate Supabase project for each environment. The browser connects to the same FastAPI origin as the menu. Auth verifies the account on the server, and the backend owns browser sessions. The browser never has a PostgreSQL password. The app's genie schema stays outside the Data API. The schema owner is trusted to enforce ownership, as it bypasses RLS. Direct API roles cannot use the schema.
 
+### Render deployment
+
+The [live service](https://twiggy-genie-x272.onrender.com/) uses the existing catalog and an IPv4 session pooler. Check the exact session pool host, use port 5432 and supply `sslmode=verify-full` and the Git-tracked CA path as described below. The direct IPv6 connection on a development machine can work even if the cloud host cannot reach it. The deployment needs the application URL and publishable key for signup and login. Keep provider management tokens out of the app.
+
+Demo sessions create a new simulated owner in the existing private schema without sending an Auth email. Judge tokens have a separate scope. See the [deployment guide](../docs/DEPLOYMENT.md) for verification, URL and email settings.
+
 ### Existing linked database
 
 The initial migration through b4001 and the verified catalog have already been applied. Do not run the initial Alembic migration, a reset, a schema pull or a configuration push against that database. The hosted revision marker lives inside genie. The CLI tracks the hosted releases. Alembic remains the development path on an independent, disposable PostgreSQL instance.
