@@ -7,6 +7,8 @@
 - [x] Release test suite passed 119 Python tests against a disposable database. The browser verified a real Gemini response with non-veg results and per-dish prices, quantity, approval and refusal, placed-order edit, tracking, cancellation, dietary conflict, mobile search and sign-out.
 - [x] The first 25 official intents ran in order using Gemini and the local database. The [before run](../artifacts/gemini-release.json) passed 19. The [repeat](../artifacts/gemini-verified.json) passed 25 with one fallback. Keep the raw seed, credentials and new ad hoc reports out of Git.
 
+- [x] The dedicated GET and HEAD liveness probe passed without an initialized database. After deployment, verify both public methods and configure the external monitor with the [runbook](DEPLOYMENT.md#uptime-monitoring).
+
 ## Release checklist
 
 [Public repository](https://github.com/Soumyadip-gole/proj_ai) · [Live app](https://twiggy-genie-x272.onrender.com/) · [Judge client](DEPLOYMENT.md#judge-and-inspector)

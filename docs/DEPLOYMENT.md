@@ -2,6 +2,12 @@
 
 [Open Twiggy Genie](https://twiggy-genie-x272.onrender.com/) · [Health](https://twiggy-genie-x272.onrender.com/health) · [Judge contract](API.md) · [Measured results](../README.md#release-evaluation)
 
+## Uptime monitoring
+
+Use an HTTPS monitor with the exact URL `https://twiggy-genie-x272.onrender.com/api/health`. Choose GET or HEAD every **10 minutes**, require HTTP 200 and allow 90 seconds for a cold start. For a GET body check, match `"status":"ok"`. No token or account is needed. This request checks the running web process and skips PostgreSQL and AI.
+
+Render Free [sleeps after 15 minutes without inbound traffic](https://render.com/docs/free). External requests count while the monitor is running. An outage, free-hour exhaustion or a missed check can still interrupt service. Keep Render's own readiness check on `/health` for catalog and database connectivity.
+
 ## Browser check
 
 Open the HTTPS link in a private tab. Allow time for Render Free to start after inactivity. Select **Try demo without email** for a new one-hour simulated customer. This account has its own cart, profile, conversation and order history. Signing out revokes access. A second demo creates another customer. There is no shared password. Use a simulated location and avoid personal information.

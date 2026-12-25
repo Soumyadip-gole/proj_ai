@@ -1,3 +1,21 @@
+from fastapi.testclient import TestClient
+
+
+def test_public_liveness():
+    from app.main import app
+    # Without lifespan there is no database engine to accidentally query.
+    client = TestClient(app)
+    for method in ("GET", "HEAD"):
+        response = client.request(method, "/api/health")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert "set-cookie" not in response.headers
+        if method == "GET":
+            assert response.json() == {"status": "ok"}
+        else:
+            assert response.content == b""
+
+
 def test_import(client):
     assert client.get("/health").json() == {"restaurants": 120, "dishes": 3000}
 

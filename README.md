@@ -71,6 +71,10 @@ Stop the app and open a separate terminal for local tests. For integration tests
 | Demo | Render HTTPS web and public MCP verified. Separate reviewer sessions need no email or shared password. |
 | Extensions | Two-minute edits and order updates over Server-Sent Events tested locally. |
 
+## Uptime monitoring
+
+Poll [the public liveness endpoint](https://twiggy-genie-x272.onrender.com/api/health) every 10 minutes using HTTPS GET or HEAD. Expect HTTP 200. [Monitoring setup](docs/DEPLOYMENT.md#uptime-monitoring) explains how this differs from the database check.
+
 ## Release verification
 
 The public service runs [the tested app revision](https://github.com/Soumyadip-gole/proj_ai/commit/8ec8be2). The Codex in-app browser verified the live Gemini model label and non-veg meals under ₹500. Three ₹204 portions cost ₹612. Declining the preview left the cart intact. A second review followed by placement, an approved edit to ₹408, tracking and cancellation demonstrated the approval flow. The deadline remained tied to the original order. Mobile Browse and cart navigation passed at 390 px.

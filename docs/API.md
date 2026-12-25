@@ -92,6 +92,8 @@ Browser writes require the application Origin. Login issues a Secure, HttpOnly, 
 
 Chat and approval actions share a limit of 24 events per owner in a rolling minute. IDs are 1–128 characters. A new chat turn or direct web cart change invalidates outstanding actions. Use a separate button event for every approval. The server keeps MCP confirmation IDs out of review cards.
 
+Public `GET /api/health` returns HTTP 200 with `{"status":"ok"}`. HEAD returns the same status without a body. Both disable caching, require no credentials and skip the database and model. [Monitor setup](DEPLOYMENT.md#uptime-monitoring).
+
 Public `GET /health` returns catalog counts. `GET /api/restaurants/{restaurant_id}/menu` accepts `diet` and repeated `allergens` for anonymous browsing. Customer eligibility comes from authenticated tools.
 
 ## Order stream

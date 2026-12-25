@@ -49,6 +49,13 @@ async def invalid(request, exc):
 async def unavailable(request, exc):
     return await failure(request, Failure(503, "UNAVAILABLE", "Database unavailable."))
 
+@app.get("/api/health")
+@app.head("/api/health", include_in_schema=False)
+async def liveness():
+    """Respond without a database, authentication provider or model call."""
+    return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/health")
 def health(request: Request):
     with request.app.state.db.connect() as conn:
