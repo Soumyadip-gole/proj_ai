@@ -1,134 +1,175 @@
 # Twiggy Genie architecture
 
-The [live app](https://twiggy-genie-x272.onrender.com/) serves React, FastAPI, Streamable HTTP MCP and SSE from a single Render service. See [deployment](docs/DEPLOYMENT.md), [requirements](REQUIREMENTS.md) and [API](docs/API.md).
+**FastAPI serves the React client and MCP endpoint from one Render web service.** Supabase runs PostgreSQL and handles email authentication. Gemini interprets meal searches. Python checks what the customer can order, calculates the quote and verifies approval before saving a simulated order.
 
-## Live runtime
+[Open the app](https://twiggy-genie-x272.onrender.com/) · [Run the service](docs/DEPLOYMENT.md) · [Inspect the API](docs/API.md) · [Review evaluation results](README.md#release-evaluation)
 
-A browser has either a Supabase-verified web session or an independent demo identity with a simulated address. Both use an opaque Secure and HttpOnly session cookie. A demo generates a new owner and cannot choose someone else’s ID. The judge creates a distinct evaluation bearer. Web chat uses a session-linked internal bearer to run MCP.
-
-The hosted planner uses `gemini/gemini-3.1-flash-lite`. It supplies a read-only meal proposal to Python. An explicit instruction or eligibility constraint takes priority over inferred filters. Tool arguments are validated before invoking HTTP MCP. The server drops generic meal queries and invalid cuisine labels. An unavailable provider triggers an explicit warning and local search. No model response can approve a transaction. A cart edit is a versioned mutation. A placed-order edit is a separate preview and approval with its original deadline.
-
-## System diagram
+## Where each request goes
 
 ```mermaid
-flowchart TD
-  Browser[Genie web app] -->|session cookie and user actions| Web[Web API and chat controller]
-  Web -->|meal request text| AI[Model adapter]
-  AI -->|structured meal plan| Web
-  Web -->|server MCP client| MCP["/mcp"]
-  Eval["POST /api/eval/token"] --> Identity[Identity and profile]
-  Judges[Inspector and judge clients] -->|bearer| MCP
-  MCP --> Identity
-  MCP -->|validated tool call and principal| Service[Commerce application services]
-  Web -->|profile updates| Identity
-  Service --> Rules[Eligibility, ranking and order rules]
-  Service --> Repo[Transaction and query adapters]
-  Identity --> DB[(PostgreSQL)]
-  Repo --> DB
-  Seed[Verified JSON import] --> DB
-  Web -->|stream and cart updates| Browser
+flowchart LR
+    Browser["Browser"]
+    Client["Judge or external assistant"]
+    subgraph Render["One Render web service"]
+        UI["React assets"]
+        Web["FastAPI web routes"]
+        Chat["Genie controller"]
+        Tools["Streamable HTTP /mcp"]
+        Rules["Catalog and commerce"]
+        Feed["Order event stream"]
+    end
+    subgraph Supabase["Supabase"]
+        Login["Auth"]
+        DB[("PostgreSQL")]
+    end
+    AI["Gemini meal planner"]
+    UI -->|HTML, JS and CSS| Browser
+    Browser -->|HTTPS and session cookie| Web
+    Web -->|Email and password| Login
+    Web -->|Chat and approvals| Chat
+    Chat <-->|Meal text and search plan| AI
+    Web -->|Browse and cart buttons| Tools
+    Chat -->|Internal MCP client| Tools
+    Client -->|POST /api/eval/token| Web
+    Client -->|Bearer token| Tools
+    Tools -->|Validated arguments and owner| Rules
+    Rules -->|Read and write| DB
+    Web -->|Sessions and profiles| DB
+    Chat -->|Constraints and pending actions| DB
+    Feed -->|Reload customer receipts| DB
+    DB -->|Committed order notifications| Feed
+    Feed -->|Server-sent events| Browser
 ```
 
-Use Python 3.13 and FastAPI for one backend. Serve the built React client and API on one HTTPS origin with Uvicorn. Mount the official Python MCP SDK's Streamable HTTP app at /mcp and manage its lifetime in the parent ASGI app. Test the exact path without redirects or a doubled prefix. Use Pydantic for tool inputs and results, SQLAlchemy with Psycopg 3 for PostgreSQL, and Alembic for migrations. Keep a separate database session per request and a short transaction per write.
+Render builds the Vite client into `web/dist`. [FastAPI](app/main.py) mounts it **after** the API and MCP routes. React uses relative URLs, so the UI and browser session share one HTTPS origin. The Python MCP client connects back to the same service over loopback. The judges connect to [the public MCP endpoint](https://twiggy-genie-x272.onrender.com/mcp) over HTTPS.
 
-Supabase Auth verifies registered customers. Reviewers can start a separate simulated identity. Gemini Flash-Lite proposes structured meal searches on Render. The server enforces profile restrictions, tool authorization and order approvals. Groq is an alternate adapter. Direct MCP calls work without a model.
+### Which actions pass through Genie?
 
-## Ownership of decisions
-
-| Module | Owns | Boundary |
+| Customer action | Route through the system | Decision |
 | --- | --- | --- |
-| Identity | Web sessions, evaluation tokens, addresses and saved restrictions | Resolve the principal per request. Restrict profile updates to the owner's explicit settings action. |
-| Catalog | Verified seed, city search, menu projection, eligibility and ETA | Free text can be displayed as escaped data. Only structured facts determine commerce decisions. |
-| Cart and checkout | Quantity changes, pricing, budget reviews, confirmations and transactions | Both clients use the same commands. Never trust totals or restriction flags from a model. |
-| Orders | State progression, edit deadline, cancellation and history | Read a server clock and lock the order for changes. |
-| MCP adapter | Tool discovery, schemas, authentication, errors and safe response fields | Stateless HTTP requests. No client-specific implementation of ordering rules. |
-| Genie | Conversation references, streaming, tool selection and approval UI | The server drives approval from a real user event. The model proposes bounded actions. |
-| Evaluation | Fresh profiles, scripted conversations, assertions and measured usage | Run through the deployed interfaces. Keep the answer key outside the model context. |
+| “Find me a non-veg meal under ₹500” | Chat → Genie → search tool | Gemini can propose a search. The server narrows the menu using saved and requested restrictions. |
+| Browse a menu, tap Add or change a cart quantity | React → web tool route → MCP | The server applies the active conversation filters and cart rules, without a model call. |
+| “Make it two” | Chat → Genie → read cart → update cart | With one item the change is unambiguous. With several, Genie asks which one. |
+| Edit a placed order in Orders | React → Genie → track → edit preview → approval → confirm edit | The original receipt stays in effect until the customer approves and the database accepts the change. |
+| External assistant edits an order | MCP client → same edit tools | The external client displays the review and collects consent. The service checks ownership, deadline and versions. |
 
-Organize by feature under the planned src directory: identity, catalog, cart, orders, mcp, genie and web. Place shared schemas at the transport boundary. Pass the current principal, clock and transaction explicitly. Keep ranking and policy functions independent of HTTP and SQL. Handlers validate input, call a use case and shape the result. Use a real database for concurrency tests and a controlled clock for simulator tests.
+The [web proxy](app/web.py) exposes six tools for browsing, tracking and cart changes. It rejects a direct checkout attempt. Chat returns tool activity and result events over an HTTP response stream. Orders uses a separate, long-lived stream for live updates.
 
-## Database decision
+## How Genie selects dishes
 
-Keep PostgreSQL as the single database. The verified catalog has 120 restaurants and 3,000 dishes. Each dish belongs to one restaurant. Store each dish once, index restaurant_id and enforce the reference with a foreign key. Use a text array for the small allergen list and JSONB for immutable preview details. Keep prices, owners, versions, states and deadlines in typed columns.
+1. **Read the request.** [Genie](app/genie.py) handles greetings, help and explicit cart commands directly. It parses diet, exclusions, price and delivery limits on the server. The same customer and conversation can reuse saved constraints for follow-up turns.
+2. **Interpret the search.** For meal discovery, [the provider adapter](app/inference.py) asks `gemini/gemini-3.1-flash-lite` for a structured `plan_meal` call. The adapter sends the meal text and tool schema. It keeps profile records, tokens and raw catalog descriptions out of the prompt. The server validates the result and uses only the proposed dish, restaurant or cuisine for catalog lookup. Provider failure produces a visible warning and a local search.
+3. **Check eligibility.** [Catalog code](app/catalog.py) checks the city, restaurant status, diet, declared allergens and other limits before selecting dishes. A non-veg profile permits all categories. An explicit non-veg request narrows that set. Saved vegetarian rules still win if a request conflicts.
+4. **Rank eligible dishes.** Genie takes the best-rated option, the cheapest remaining dish and the fastest remaining dish when available. Removing each winner prevents duplicates. The catalog estimates travel from coordinates using great-circle distance at 20 km/h, rounded up to minutes. The cart uses the longest preparation time plus travel and the two-minute edit window.
 
-MongoDB would suit a menu read that loads all 25 dishes as one restaurant document. It also supports transactions across documents. The deciding case here is checkout. Two requests may hold different valid previews for one cart. Locking the cart row and checking its version ensures only one placement consumes that cart. A unique constraint on preview ID alone would miss this case. PostgreSQL can commit the receipt, order lines, event and cart reset in the same transaction. A second datastore would add deployment and recovery work for a small catalog.
+**Why validate the model?** A live request once returned no dishes because Gemini proposed a diet as a cuisine. The menu compares cuisine labels exactly. Genie checks proposed cuisines against the eight catalog labels and strips generic meal terms before it invokes MCP. [Regression test](tests/test_genie.py) · [Before](artifacts/gemini-release.json) · [After](artifacts/gemini-verified.json)
 
-For an edit waiting on another writer, take the owner-scoped order lock with SELECT FOR UPDATE and then check clock_timestamp() against edit_until. PostgreSQL now() reflects transaction start and could admit a late edit after a lock wait. Add a real PostgreSQL test that starts before the cutoff, blocks on the row and resumes after it. The edit must fail without changing confirmed lines.
+**Example.** For “non veg under ₹500”, each eligible dish costs at most ₹499. Three ₹204 portions total ₹612. A saved order budget of ₹500 would trigger a separate budget review. An explicit “under ₹500 for the entire order” would reject that cart change.
 
-## Data model
+## From preview to receipt
 
-| Record | Keys, relationships and relevant fields |
-| --- | --- |
-| Users, web sessions, evaluation tokens | User records and server-managed sessions. Evaluation and internal MCP credentials reference one user, scope and expiry. Store only token digests. Revoke internal access on logout. |
-| Profiles | One per user, address label, city, latitude, longitude, diet, allergen set, optional budget and version. Increment version on changes. |
-| Restaurants and dishes | Original restaurant and dish IDs, city, cuisine, coordinates, rating, is_open, price_band and menu facts. Index restaurant by city and dishes by restaurant. Keep raw descriptions outside agent views. |
-| Conversations | Owner, current referents, request constraints, pending question and current approval stage. Keep history scoped and bounded. |
-| Carts and cart lines | One active cart per owner, restaurant, version and active request constraints. Unique cart plus dish, positive quantity. |
-| Previews | Owner, purpose, cart or order ID and version, profile version, quoted snapshot, budget decision, confirmation stage, expiry, consumption and receipt reference. |
-| Orders and order lines | Owner, restaurant, version, placement time, edit deadline, state, estimated delivery, delivery snapshot and line snapshots including price. |
-| Order events and request receipts | Ordered sequence per order with timestamps and changes. Unique owner, action and request key for deduplication. Store the original result and payload fingerprint. |
-
-Use foreign keys and uniqueness constraints. Keep money in integer rupees and timestamps in UTC. Include owner in every private lookup, including conversation history and edit drafts. Never infer ownership from a model argument. Seed by original IDs in a transaction, verify counts and restaurant references, and preserve users and orders on repeat deploys.
-
-## Web screens
-
-On desktop place the conversation and tool trace alongside a persistent cart. Show the address and active constraints above results. On narrow screens use a compact summary opening a full-height cart with the total and approval controls visible. Put edit and cancellation actions beside tracking. Support keyboard approval, screen-reader labels and text status updates. Avoid announcing the countdown every second.
-
-## Search and ETA
-
-1. Retrieve open restaurants in the user's city. Match typed cuisine and dish filters. Apply restrictions before scoring, then price, rating and ETA limits. Check the extended cart total when recommending additions. Support direct ID lookup with a clear unavailable reason.
-2. Derive travel minutes from the great-circle distance between the restaurant and delivery location. Use an explicit simulation assumption of 20 km/h, rounded up to the next minute. A city-only profile uses a deterministic city reference point derived from the mean restaurant coordinates in that city.
-3. Quote two minutes for the edit window plus the longest prep time in the cart plus travel. Show the two-minute hold separately. Use the same calculation for search, preview and checkout. Recalculate an edit using only the time remaining in the original hold.
-4. Rank eligible items deterministically by requested matches, rating and ID. Select the three options specified in [recommendations](REQUIREMENTS.md#conversation-and-recommendations). Generate explanations from computed fields. The model never sees a full raw restaurant record.
-
-## From request to receipt
-
-- The web server authenticates a session, derives a short-lived user-scoped MCP credential and invokes the same remote tools via the SDK client. The browser gets sanitized events. Keep credentials and approval IDs out of the model's chat history.
-- Store user restrictions and active request constraints server-side. Explicit exclusions and amounts must survive subsequent calls. Parse common restrictions independently of model suggestions. Clarify uncertain restrictions before mutating. Resolve references from the latest verified selection and cart version.
-- Use a bounded loop, initially eight calls per turn with a timeout and duplicate-action detection. Distinguish asking, searching, editing, awaiting approval and tracking. Re-read the cart after an uncertain write. Stop on unresolved ambiguity. Never display a successful order without a receipt.
-- Preview issues a five-minute ID tied to the owner, purpose, profile, address, cart version, exact lines, prices, total and restrictions. An edit preview expires no later than the order's edit deadline. The web app renders the preview from trusted values. Only a fresh affirmative user turn or button for that displayed version can trigger placement. Require an independent second action above INR 2,000.
-- For external MCP clients the caller handles the user's affirmative action. The server enforces preview validity, the additional high-total challenge and all profile rules. It cannot attest to the external conversation. Do not block the judges on a separate Genie browser session.
-- In one short database transaction lock the owner-scoped records in a consistent order, recheck time, version, profile, eligibility, availability, prices and approval stage. Consume the preview, create the order, record the event and clear the cart atomically. Two different previews of the same cart cannot both succeed. Return the prior receipt for an identical completed retry. Reject altered, stale or foreign requests. Keep model calls outside transactions.
-
-## Simulator and the edit race
+The review screen shows the server’s quote. The browser sends the customer’s choice to `POST /api/approvals`. If the cart changed in another tab, the server asks the customer to review the new total.
 
 ```mermaid
-stateDiagram-v2
-  [*] --> PLACED
-  PLACED --> PLACED: confirmed edit before 120s
-  PLACED --> CANCELLED: owner cancels before 120s
-  PLACED --> ACCEPTED: 120s elapsed
-  ACCEPTED --> PREPARING: kitchen starts
-  PREPARING --> OUT_FOR_DELIVERY: prep done
-  OUT_FOR_DELIVERY --> DELIVERED: travel done
-  DELIVERED --> [*]
-  CANCELLED --> [*]
+sequenceDiagram
+    actor User as Customer
+    participant UI as React
+    participant G as Genie
+    participant M as MCP and commerce
+    participant DB as PostgreSQL
+    User->>UI: Review order
+    UI->>G: POST /api/chat (checkout)
+    G->>M: preview_order
+    M->>DB: Read current profile, cart and eligible prices
+    DB-->>M: Versioned selection
+    M-->>G: Quote and private confirmation ID
+    G-->>UI: Show total, address, ETA, expiry and pending action
+    alt Customer declines
+        UI->>G: POST /api/approvals (declined)
+        G-->>UI: Keep the cart editable
+    else Customer approves
+        UI->>G: POST /api/approvals (approved)
+        G->>M: place_order with stored confirmation
+        M->>DB: Lock rows and recheck eligibility, price and time
+        alt Preview is stale or expired
+            M-->>G: Reject and require a new preview
+            G-->>UI: Ask customer to review again
+        else Valid quote and all approvals collected
+            M->>DB: Commit order, event, receipt and empty cart
+            M-->>G: Simulated receipt
+            G-->>UI: Order ID and tracking
+        end
+    end
 ```
 
-Compute transitions from persisted server timestamps on reads and writes. Record due transitions once, in sequence, even after a restart. At 120 seconds accept, then start preparing after a short simulated handoff included in prep. Use the quoted prep and travel to calculate subsequent boundaries. Server-sent events reuse this same timeline. A reconnect reconstructs due states from database time.
+Two conditions add steps to the checkout or edit flow.
 
-For an edit, create a proposed replacement snapshot beside the current order. Lock and re-read the order, check database wall time after taking the lock, compare the version and require a fresh preview. Only one edit or cancellation can win against that version. Update the original receipt and version, preserve prior lines in history and keep placed_at and edit_until fixed. If the window closes, discard the draft and return the current receipt. Client clock changes cannot extend it.
+- **Over the saved budget.** The server asks whether to allow this quote once. Acceptance creates a fresh review without raising the saved budget or relaxing explicit limits.
+- **Over ₹2,000.** Placement or edit confirmation requires a second distinct approval. Exactly ₹2,000 does not trigger this check. The first click alone produces no order.
 
-## Security and operations
+[Genie](app/genie.py) stores the underlying tool parameters in the database. The browser gets a pending action ID and sends an explicit decision with an event ID. An identical completed retry returns its saved response. A new chat turn or a cart change through the web proxy invalidates pending decisions. Typing “yes” in chat prompts the customer to use the review button. External clients collect consent in their own conversations. MCP can verify a valid confirmation ID, but it cannot see that conversation.
 
-- Exclude free-form descriptions during projection for every model and tool response. Treat names and model text as plain data. Never execute embedded links or markup. Allow only registered tools and validated fields. Do not grant the model arbitrary network access, credentials, address editing or the ability to approve its own requests.
-- Use HTTPS, restricted origins, protected session cookies, anti-CSRF checks on cookie writes and per-user authorization. Separate test identities from chat billing. Limit request sizes, pagination, quantities, model calls and spend. Redact addresses, secrets, approval IDs and sensitive profile data from telemetry.
-- Deploy one always-available FastAPI service with managed PostgreSQL in the same region. Use a single origin for the web UI and MCP, persistent storage and an HTTPS endpoint that preserves streams. Test cold starts, restarts, quota exhaustion and access in incognito before locking the link. Keep the model replaceable. Direct commerce tools work during a model outage.
-- Render stores the PostgreSQL DSN, Supabase URL and publishable key, GENIE_MODEL and the active provider key. APP_ORIGIN comes from the HTTPS service address. MCP_BASE_URL points to the same Uvicorn process over loopback.
-- Log request ID, tool, result code, duration and model usage. Use a server time source for the edit window. Check health and a synthetic read-only search during the judging window. Revert a broken release to the last tested build with compatible migrations.
+## What happens when two requests race
 
-## Trade-offs and release checks
+Each [MCP tool call](app/transport.py) runs in its own database transaction. The typed response is validated before commit. A whole chat turn can involve several separate transactions. [Commerce](app/commerce.py) locks the customer profile and relevant mutable rows before making a decision.
 
-A single process reduces deployment work and keeps transactions together. Calling MCP over HTTP adds latency but exposes client drift early. Simulated ETA is repeatable and cannot predict live traffic. A two-minute hold makes editing predictable at the cost of two extra minutes. A time-derived simulator eliminates a worker but records transitions when observed. Saved profile protections persist across clients. A free-text restriction unknown to an external client cannot be inferred by the server unless forwarded.
+| Race or failure | What the server does |
+| --- | --- |
+| Two tabs edit one cart | A full replacement must present the current cart version. Stale edits fail instead of overwriting newer quantities. |
+| A dish, price, address or quantity changes after review | Recompute the quote and compare the saved snapshot and version. Ask for a new preview if they differ. |
+| A browser retries after losing the receipt | The confirmation row holds the receipt. An identical retry retrieves the existing order. A different owner cannot use the confirmation. |
+| An edit waits on a lock past the cutoff | Read the PostgreSQL clock after acquiring the lock. Even a request that arrived in time fails if it is no longer eligible. |
 
-The official SDK passed public discovery, menu and order calls on the hosted endpoint. A separate hosted email test, free-service availability and the competition walkthrough remain in the [release checklist](docs/PLAN.md#release-checklist).
+A preview is valid for at most five minutes. A placed-order edit is limited further by the original deadline. The server accepts only a nonempty selection from the same restaurant while the order is `PLACED`. An approved edit increments the version and adds an event while preserving the ID and placement time. At exactly 120 seconds, editing and cancellation close.
 
-Sources: [Python MCP SDK](https://github.com/modelcontextprotocol/python-sdk), [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html), [PostgreSQL time functions](https://www.postgresql.org/docs/current/functions-datetime.html), [MongoDB atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/), [Gemini tool calling](https://ai.google.dev/gemini-api/docs/function-calling), [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
+[Checkout and boundary tests](tests/test_commerce.py) · [Cross-owner and replay tests](tests/test_transport.py)
 
 ## Order event delivery
 
-An order change and its history entry commit together. A new event calls PostgreSQL pg_notify in that transaction. The only payload is a hashed owner routing key. A rolled-back change produces no signal. Each FastAPI process uses one dedicated session connection for LISTEN, separate from the request pool.
+```mermaid
+flowchart LR
+    A[PLACED] -->|120 seconds| B[ACCEPTED]
+    A -->|Approved cancellation before cutoff| C[CANCELLED]
+    B --> D[PREPARING]
+    D --> E[OUT_FOR_DELIVERY]
+    E --> F[DELIVERED]
+```
 
-The Orders view opens a same-origin EventSource. FastAPI resolves the web session and emits only that owner's latest ten receipts. Browser commands still pass through commerce and MCP. Feed wake-ups cannot place, edit or cancel an order. A wake-up loads the current records from PostgreSQL, so losing a signal does not lose the order. The listener resynchronizes after a reconnect. The stream checks session expiry and the next simulated transition on the server, with a 15-second maximum recovery interval.
+The simulator calculates status from persisted timestamps, preparation time and travel time. It can reconstruct progress after a restart. For example, an order placed at 12:00:00 can be edited at 12:01:59. An edit approved then leaves the 12:02:00 cutoff intact.
 
-This is an event-driven customer view of a simulator. Restaurant staff access would require a separate restaurant membership model and venue-scoped authorization. Each receipt carries a restaurant ID. Orders are never served directly through the anonymous Data API.
+The [order stream](app/order_events.py) uses PostgreSQL notifications to wake the right browser sessions.
+
+1. Commerce writes the change and its event together. PostgreSQL releases the notification on commit. A rollback sends no signal. The payload contains a hashed owner routing key.
+2. One dedicated `LISTEN` connection per process wakes the relevant subscribers. This is why the hosted database connection uses a session pooler on port 5432.
+3. The Orders screen opens `GET /api/orders/stream`. The server rechecks the cookie, reads the owner's ten latest orders and sends a fresh snapshot when they change. It wakes at the next simulated milestone or within 15 seconds to recover missed signals. Reconnection starts with a fresh snapshot.
+
+The stream only reports simulated state. A restaurant dashboard would require venue membership and separate authorization. [Stream tests](tests/test_order_stream.py)
+
+## Identity and storage
+
+| Entry point | How the server determines the customer |
+| --- | --- |
+| Email registration and login | [Supabase Auth adapter](app/provider.py) verifies credentials. FastAPI owns the one-hour Secure, HttpOnly, SameSite=Strict cookie. |
+| Try demo without email | [Identity API](app/identity.py) creates a new simulated owner and web session. Each demo gets a separate cart and history. |
+| Judge or MCP client | `POST /api/eval/token` creates a fresh identity and one-hour bearer scoped to MCP. No email or web session is required. |
+| Browser tool call | [Internal client](app/toolclient.py) checks the parent session and issues a short-lived internal bearer. The session and bearer determine the owner. |
+
+PostgreSQL holds the catalog and customer data in the private `genie` schema. The application keeps token digests and scopes in `sessions`. Browser roles cannot read the private tables through the Supabase Data API. Server queries must always scope private records to the authenticated owner. The schema owner can bypass row-level security, so ownership checks in the application are essential.
+
+| Data | Tables and purpose |
+| --- | --- |
+| Menu | `restaurants` and `dishes` preserve dataset IDs and structured menu facts. |
+| Identity | `users`, `profiles`, `sessions` and `throttle` hold customer identity, saved settings, scoped access and rate limits. |
+| Conversation | `contexts`, `turns` and `actions` keep current rules, turn IDs and pending or completed decisions. |
+| Checkout | `carts`, `requests` and `reviews` store versioned selections, retry records and quotes. |
+| Tracking | `orders` and `events` hold receipts and the history used to recover tracking state. |
+
+## Walkthrough in the code
+
+For a short demonstration, open the [React event handlers](web/main.jsx), the [Genie controller](app/genie.py) and [commerce checks](app/commerce.py) side by side. Search for a meal, change the quantity, then decline checkout. Show how the search generated an MCP trace, the quantity updated the cart and the decline left the order list empty. Next, confirm a fresh quote and open Orders to see the edit timer.
+
+## Operating the service
+
+- **Uptime.** [GET or HEAD /api/health](https://twiggy-genie-x272.onrender.com/api/health) checks the FastAPI process without touching the database or Gemini. [GET /health](https://twiggy-genie-x272.onrender.com/health) reads both catalog counts. For an end-to-end check, open a fresh demo and request an order preview.
+- **Availability.** The free Render service can sleep between visits. Serving the UI, tools and tracking together simplifies deployment but gives them a shared outage and cold start. PostgreSQL preserves committed state across restarts.
+- **Verification.** Use [the release runbook](docs/DEPLOYMENT.md) for an isolated browser session and an external client. The [API contract](docs/API.md) describes tool arguments, approval challenges and error codes. The [release checklist](docs/PLAN.md#release-checklist) records open checks, including delivery of a real confirmation email.

@@ -8,6 +8,7 @@
 - [x] The first 25 official intents ran in order using Gemini and the local database. The [before run](../artifacts/gemini-release.json) passed 19. The [repeat](../artifacts/gemini-verified.json) passed 25 with one fallback. Keep the raw seed, credentials and new ad hoc reports out of Git.
 
 - [x] The dedicated GET and HEAD liveness probe passed without an initialized database. After deployment, verify both public methods and configure the external monitor with the [runbook](DEPLOYMENT.md#uptime-monitoring).
+- [x] [Architecture](../ARCHITECTURE.md) documents the shared Render service, Gemini search, MCP approvals, order race and notification delivery. Next, rehearse the checkout and edit using the [reviewer flow](DEPLOYMENT.md#browser-check).
 
 ## Release checklist
 

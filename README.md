@@ -30,7 +30,7 @@ To use the same planner in PowerShell, add the Gemini key to the ignored server 
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Resume work in a fresh coding session. |
 | [Requirements](REQUIREMENTS.md) | Check the mandatory scope, search experience, confirmation and post-order edits. |
-| [Architecture](ARCHITECTURE.md) | Follow the system diagram, data model, transaction boundaries and trade-offs. |
+| [Architecture](ARCHITECTURE.md) | Trace a request from the React interface to Gemini, MCP and PostgreSQL. Follow checkout, edit races and order updates. |
 | [API contract](docs/API.md) | Check the evaluation profile, MCP names, inputs, results and errors. |
 | [Release checklist](docs/PLAN.md) | Recheck acceptance evidence and external dependencies. |
 
@@ -85,6 +85,7 @@ The official Python MCP SDK discovered 11 tools, found 44 matching dishes under 
 
 | Session | Assistance | Check or decision |
 | --- | --- | --- |
+| Architecture review | Codex traced the public deployment, planner and transaction paths and replaced the initial design notes. | Compared Mermaid diagrams and the order example with the service code, API contract and release tests. |
 | Initial setup | Codex helped inspect the brief, create the dataset download workflow and set up Git. | Checked the manifest, file counts and original IDs. |
 | Planning | Codex drafted requirements, architecture, tool contracts and evaluation cases. | Rechecked the live problem statement and dataset. The participant selected backend filtering, a two-minute edit window and short recommendations. |
 | Stack review | Codex compared PostgreSQL and MongoDB for menu reads, checkout and concurrent edits. | Participant requested Python and FastAPI. PostgreSQL selected for the shared ordering transaction. |
